@@ -1,6 +1,6 @@
 # F9Art portfolio
 
-Portfolio site for Mohit Sharma / F9Art: photography and editing, with the editing work up front.
+Portfolio site for Mohit Sharma / F9Art: photo editing, video editing and motion graphics, with live editing demos (look picker and sliders, a gradable video reel, editable GFX and templates).
 Plain HTML, CSS and JavaScript. No build step.
 
 ## Edit the content

@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>F9Art | Photography and editing by Mohit Sharma</title>
-  <meta name="description" content="Mohit Sharma is a photographer and senior editor behind F9Art. Photo retouching, colour grading, Adobe, Canva and Figma design, and reusable templates. Senior Editor at the National Games Goa 2023.">
+  <meta name="description" content="Mohit Sharma is a photographer and senior editor behind F9Art. Photo retouching, video editing, motion graphics, Adobe, Canva and Figma design, and reusable templates. Senior Editor at the National Games Goa 2023.">
   <meta name="theme-color" content="#020645">
   <meta property="og:type" content="website">
   <meta property="og:title" content="F9Art | Photography and editing by Mohit Sharma">
-  <meta property="og:description" content="Raw in, finished out. Retouching, colour grading and design by Mohit Sharma.">
+  <meta property="og:description" content="Raw in, finished out. Photo, video and motion graphics editing by Mohit Sharma.">
   <meta property="og:image" content="img/og.jpg">
   <link rel="icon" type="image/png" href="img/favicon.png">
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
@@ -27,11 +27,12 @@
       </a>
       <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button>
       <nav id="site-nav" class="site-nav" aria-label="Main">
-        <a href="#edits">Editing</a>
+        <a href="#edits">Photo editing</a>
+        <a href="#video">Video</a>
+        <a href="#gfx">GFX</a>
         <a href="#tools">Tools</a>
         <a href="#templates">Templates</a>
         <a href="#goa">Goa 2023</a>
-        <a href="#photography">Photography</a>
         <a href="#about">About</a>
         <a class="btn btn--small" href="#contact">Hire me</a>
       </nav>
@@ -44,7 +45,7 @@
       <div class="wrap hero__grid">
         <div class="hero__copy">
           <h1>Raw in. Finished out.</h1>
-          <p class="lede">I'm Mohit Sharma, a photographer and editor at F9Art. I retouch, colour grade and design so your pictures look the way you meant them to.</p>
+          <p class="lede">I'm Mohit Sharma, a photographer and editor at F9Art. I retouch photos, cut video and build motion graphics so your work looks the way you meant it to.</p>
           <div class="actions">
             <a class="btn btn--amber" href="#edits">See the edits</a>
             <a class="btn btn--ghost" href="#contact">Start a project</a>
@@ -75,7 +76,7 @@
       <div class="wrap strip__grid">
         <p><strong>Senior Editor</strong> 37th National Games, Goa 2023</p>
         <p><strong>Adobe, Canva and Figma</strong> used heavily, every working day</p>
-        <p><strong>Template systems</strong> built once, reused by whole teams</p>
+        <p><strong>Photo, video and GFX</strong> edited together in one studio</p>
       </div>
     </section>
 
@@ -84,14 +85,17 @@
       <div class="wrap">
         <div class="section__head">
           <h2>The edit is where the picture gets made</h2>
-          <p>Colour, light, skin and cleanup. Pick a look and watch the same photo change.</p>
+          <p>Pick a look, then fine-tune it with the sliders. Hold Compare to see where the photo started. Everything updates live.</p>
         </div>
 
         <div class="lab">
           <figure class="lab__photo">
-            <div class="lab__stage" id="labStage">
+            <div class="lab__stage look-stage" id="labStage">
               <img id="labImg" src="img/cafe.jpg" width="1200" height="1600" alt="Portrait of Mohit Sharma at a lakeside cafe, shown with the selected look" loading="lazy">
-              <span class="lab__tint" id="labTint" aria-hidden="true"></span>
+            </div>
+            <div class="lab__tools">
+              <button class="pillbtn" id="labCompare" type="button">Hold to compare</button>
+              <button class="pillbtn" id="labReset" type="button">Reset</button>
             </div>
             <figcaption id="labCaption">Original, straight from the camera</figcaption>
           </figure>
@@ -99,76 +103,151 @@
           <div class="lab__controls">
             <fieldset class="looks">
               <legend class="visually-hidden">Choose a look</legend>
-
-              <label class="look">
-                <input type="radio" name="look" value="original" checked
-                  data-filter="none" data-tint="transparent" data-blend="normal"
-                  data-adj="0,0,0,0,0,0" data-note="Original, straight from the camera">
-                <span class="look__name">Original</span>
-                <span class="look__desc">Straight out of the camera</span>
-              </label>
-
-              <label class="look">
-                <input type="radio" name="look" value="cinematic"
-                  data-filter="contrast(1.16) saturate(.88) brightness(.95) hue-rotate(-6deg)"
-                  data-tint="linear-gradient(180deg, rgba(0,110,150,.7), rgba(255,120,30,.6))" data-blend="overlay"
-                  data-adj="-8,28,-18,12,-10,20" data-note="Cinematic: teal shadows, warm highlights">
-                <span class="look__name">Cinematic</span>
-                <span class="look__desc">Teal shadows, warm highlights</span>
-              </label>
-
-              <label class="look">
-                <input type="radio" name="look" value="golden"
-                  data-filter="sepia(.22) saturate(1.45) contrast(1.06) brightness(1.06) hue-rotate(-8deg)"
-                  data-tint="linear-gradient(180deg, rgba(255,175,0,.55), rgba(255,100,0,.35))" data-blend="overlay"
-                  data-adj="10,8,-12,20,42,6" data-note="Golden hour: warm, glowing skin">
-                <span class="look__name">Golden hour</span>
-                <span class="look__desc">Warm, glowing skin tones</span>
-              </label>
-
-              <label class="look">
-                <input type="radio" name="look" value="mono"
-                  data-filter="grayscale(1) contrast(1.28) brightness(.98)"
-                  data-tint="transparent" data-blend="normal"
-                  data-adj="-4,34,-10,-6,0,24" data-note="Mono: deep blacks, strong contrast">
-                <span class="look__name">Mono</span>
-                <span class="look__desc">Deep blacks, strong contrast</span>
-              </label>
-
-              <label class="look">
-                <input type="radio" name="look" value="matte"
-                  data-filter="contrast(.9) saturate(.85) brightness(1.08)"
-                  data-tint="rgba(30,30,90,.16)" data-blend="normal"
-                  data-adj="8,-22,-30,38,6,10" data-note="Matte: lifted blacks, soft and editorial">
-                <span class="look__name">Matte</span>
-                <span class="look__desc">Lifted blacks, soft and editorial</span>
-              </label>
-
-              <label class="look">
-                <input type="radio" name="look" value="night"
-                  data-filter="hue-rotate(14deg) saturate(1.1) contrast(1.12) brightness(.85)"
-                  data-tint="linear-gradient(180deg, rgba(20,40,200,.7), rgba(2,6,69,.5))" data-blend="overlay"
-                  data-adj="-18,20,-8,10,-34,28" data-note="Night blue: cool, moody, high contrast">
-                <span class="look__name">Night blue</span>
-                <span class="look__desc">Cool, moody, high contrast</span>
-              </label>
+          <label class="look"><input type="radio" name="look" value="original" checked><span class="look__name">Original</span></label>
+          <label class="look"><input type="radio" name="look" value="cinematic"><span class="look__name">Cinematic</span></label>
+          <label class="look"><input type="radio" name="look" value="golden"><span class="look__name">Golden hour</span></label>
+          <label class="look"><input type="radio" name="look" value="mono"><span class="look__name">Mono</span></label>
+          <label class="look"><input type="radio" name="look" value="matte"><span class="look__name">Matte</span></label>
+          <label class="look"><input type="radio" name="look" value="night"><span class="look__name">Night blue</span></label>
+          <label class="look"><input type="radio" name="look" value="vintage"><span class="look__name">Vintage film</span></label>
+          <label class="look"><input type="radio" name="look" value="vivid"><span class="look__name">Vivid pop</span></label>
+          <label class="look"><input type="radio" name="look" value="bleach"><span class="look__name">Bleach bypass</span></label>
+          <label class="look"><input type="radio" name="look" value="pastel"><span class="look__name">Soft pastel</span></label>
             </fieldset>
 
-            <div class="adjust" aria-label="Edit settings for the selected look (illustrative)">
-              <div class="adjust__row" data-adj-row><span>Exposure</span><span class="adjust__track"><i></i></span><output>0</output></div>
-              <div class="adjust__row" data-adj-row><span>Contrast</span><span class="adjust__track"><i></i></span><output>0</output></div>
-              <div class="adjust__row" data-adj-row><span>Highlights</span><span class="adjust__track"><i></i></span><output>0</output></div>
-              <div class="adjust__row" data-adj-row><span>Shadows</span><span class="adjust__track"><i></i></span><output>0</output></div>
-              <div class="adjust__row" data-adj-row><span>Warmth</span><span class="adjust__track"><i></i></span><output>0</output></div>
-              <div class="adjust__row" data-adj-row><span>Grain</span><span class="adjust__track"><i></i></span><output>0</output></div>
+            <div class="adjust" role="group" aria-label="Fine-tune the edit">
+              <div class="adjust__row"><label for="adj-exposure">Exposure</label><input class="slider" id="adj-exposure" data-adj="exposure" type="range" min="-100" max="100" value="0"><output for="adj-exposure">0</output></div>
+              <div class="adjust__row"><label for="adj-contrast">Contrast</label><input class="slider" id="adj-contrast" data-adj="contrast" type="range" min="-100" max="100" value="0"><output for="adj-contrast">0</output></div>
+              <div class="adjust__row"><label for="adj-saturation">Saturation</label><input class="slider" id="adj-saturation" data-adj="saturation" type="range" min="-100" max="100" value="0"><output for="adj-saturation">0</output></div>
+              <div class="adjust__row"><label for="adj-warmth">Warmth</label><input class="slider" id="adj-warmth" data-adj="warmth" type="range" min="-100" max="100" value="0"><output for="adj-warmth">0</output></div>
+              <div class="adjust__row"><label for="adj-fade">Fade</label><input class="slider" id="adj-fade" data-adj="fade" type="range" min="0" max="100" value="0"><output for="adj-fade">0</output></div>
+              <div class="adjust__row"><label for="adj-vignette">Vignette</label><input class="slider" id="adj-vignette" data-adj="vignette" type="range" min="0" max="100" value="0"><output for="adj-vignette">0</output></div>
+              <div class="adjust__row"><label for="adj-grain">Grain</label><input class="slider" id="adj-grain" data-adj="grain" type="range" min="0" max="100" value="0"><output for="adj-grain">0</output></div>
             </div>
           </div>
         </div>
       </div>
     </section>
 
+
+    <!-- VIDEO -->
+    <section class="section section--navy" id="video">
+      <div class="wrap">
+        <div class="section__head">
+          <h2>Video that holds attention</h2>
+          <p>Reels, event highlights, interviews and promos. I handle the cut, the colour, the sound and the captions. Press play or drag the timeline to see a sample edit.</p>
+        </div>
+
+        <!-- EDIT: sample edit built from your photos. Replace with a showreel when you have one. -->
+        <div class="player" id="player">
+          <div class="player__screen">
+            <div class="shots" id="shots">
+            <img class="shot is-on" data-shot="0" src="img/goa.jpg" width="935" height="1600" alt="Sample video frame: Mohit at the arena" loading="lazy">
+            <img class="shot" data-shot="1" src="img/cafe.jpg" width="1200" height="1600" alt="" loading="lazy">
+            <img class="shot" data-shot="2" src="img/goa.jpg" width="935" height="1600" alt="" loading="lazy">
+            </div>
+            <span class="player__label">Sample reel</span>
+          </div>
+          <div class="player__bar">
+            <button class="player__btn" id="playBtn" type="button">Play preview</button>
+            <output class="player__tc" id="tc" aria-live="off">00:00:00</output>
+            <span class="player__hint">Drag the timeline to scrub</span>
+          </div>
+          <div class="timeline">
+            <div class="timeline__area" id="timeline" style="--t:0%">
+            <div class="track track--v2" aria-hidden="true">
+              <span style="left:3%;width:15%">Title</span>
+              <span style="left:36%;width:20%">Lower third</span>
+              <span style="left:76%;width:20%">End card</span>
+            </div>
+            <div class="track track--v1" aria-hidden="true">
+              <span style="width:28%">Intro</span>
+              <span style="width:40%">Interview</span>
+              <span style="width:32%">Highlights</span>
+            </div>
+            <div class="track track--a1" id="wave" aria-hidden="true"></div>
+            <input class="timeline__range" id="scrub" type="range" min="0" max="100" step="0.1" value="0" aria-label="Scrub the sample edit" aria-valuetext="00:00 of 00:15">
+            <div class="timeline__head" aria-hidden="true"></div>
+            </div>
+          </div>
+        </div>
+
+        <fieldset class="looks looks--dark grade">
+          <legend>Grade the reel</legend>
+          <label class="look"><input type="radio" name="grade" value="original" checked><span class="look__name">Original</span></label>
+          <label class="look"><input type="radio" name="grade" value="cinematic"><span class="look__name">Cinematic</span></label>
+          <label class="look"><input type="radio" name="grade" value="golden"><span class="look__name">Golden hour</span></label>
+          <label class="look"><input type="radio" name="grade" value="mono"><span class="look__name">Mono</span></label>
+          <label class="look"><input type="radio" name="grade" value="matte"><span class="look__name">Matte</span></label>
+          <label class="look"><input type="radio" name="grade" value="night"><span class="look__name">Night blue</span></label>
+        </fieldset>
+
+        <ul class="skills">
+          <li><strong>Cutting and pacing</strong><span>Tight edits for reels, shorts and long-form films.</span></li>
+          <li><strong>Colour grading</strong><span>One consistent look across cameras, shots and days.</span></li>
+          <li><strong>Sound and sync</strong><span>Clean audio, music beds and cuts that land on the beat.</span></li>
+          <li><strong>Subtitles and text</strong><span>Captions and on-screen text that are easy to read.</span></li>
+          <li><strong>Every format</strong><span>Vertical, square and widescreen exports from one edit.</span></li>
+          <li><strong>Event highlights</strong><span>Fast turnaround while the event is still happening.</span></li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- GFX -->
+    <section class="section" id="gfx">
+      <div class="wrap">
+        <div class="section__head">
+          <h2>Graphics that sell the moment</h2>
+          <p>Lower thirds, logo reveals and score graphics built to match your brand. Type your own text, pick a colour and watch them run.</p>
+        </div>
+
+        <div class="edit-panel" role="group" aria-label="Customise the graphics">
+          <label class="field">Name<input id="gfxName" type="text" maxlength="26" value="Your name here" autocomplete="off"></label>
+          <label class="field">Role<input id="gfxRole" type="text" maxlength="30" value="Title or role" autocomplete="off"></label>
+          <label class="field">Team A<input id="gfxTeamA" type="text" maxlength="12" value="Team A" autocomplete="off"></label>
+          <label class="field">Team B<input id="gfxTeamB" type="text" maxlength="12" value="Team B" autocomplete="off"></label>
+          <fieldset class="swatches">
+            <legend>Accent colour</legend>
+            <div class="swatches__list">
+              <label class="swatch" style="--c:#fda400"><input type="radio" name="gfxAccent" value="#fda400" aria-label="Amber" checked></label>
+              <label class="swatch" style="--c:#5cc8ff"><input type="radio" name="gfxAccent" value="#5cc8ff" aria-label="Sky blue"></label>
+              <label class="swatch" style="--c:#ff6b5b"><input type="radio" name="gfxAccent" value="#ff6b5b" aria-label="Coral"></label>
+              <label class="swatch" style="--c:#4de0b0"><input type="radio" name="gfxAccent" value="#4de0b0" aria-label="Mint"></label>
+            </div>
+          </fieldset>
+        </div>
+
+        <!-- EDIT: sample graphics drawn in CSS. Replace with clips of your real GFX work. -->
+        <ul class="gfx">
+          <li class="gfx__item">
+            <div class="gfx__screen" data-gfx>
+              <img class="bg" src="img/cafe.jpg" width="1200" height="1600" alt="" loading="lazy" style="object-position:50% 22%">
+              <div class="lt"><b>Your name here</b><span>Title or role</span></div>
+            </div>
+            <div class="gfx__meta"><p>Lower third</p><button class="gfx__replay" type="button" data-replay aria-label="Replay the lower third animation">Replay</button></div>
+          </li>
+          <li class="gfx__item">
+            <div class="gfx__screen gfx__screen--logo" data-gfx>
+              <img class="logo-reveal" src="img/logo.png" width="640" height="640" alt="" loading="lazy">
+              <p class="logo-name">F9Art Studio</p>
+            </div>
+            <div class="gfx__meta"><p>Logo reveal</p><button class="gfx__replay" type="button" data-replay aria-label="Replay the logo reveal animation">Replay</button></div>
+          </li>
+          <li class="gfx__item">
+            <div class="gfx__screen" data-gfx>
+              <img class="bg" src="img/goa.jpg" width="935" height="1600" alt="" loading="lazy" style="object-position:50% 0%">
+              <div class="bug"><span>Team A</span><b>2</b><b>1</b><span>Team B</span><i>74'</i></div>
+            </div>
+            <div class="gfx__meta"><p>Score graphic</p><button class="gfx__replay" type="button" data-replay aria-label="Replay the score graphic animation">Replay</button></div>
+          </li>
+        </ul>
+
+        <p class="chips chips--row"><span>Title animation</span><span>Transitions</span><span>Kinetic text</span><span>Overlays</span><span>Thumbnails</span><span>Sports graphics</span></p>
+      </div>
+    </section>
+
     <!-- TOOLS -->
-    <section class="section" id="tools">
+    <section class="section section--paper" id="tools">
       <div class="wrap">
         <div class="section__head">
           <h2>Fluent in the tools clients actually use</h2>
@@ -180,8 +259,8 @@
           <li class="tool">
             <h3>Adobe</h3>
             <div>
-              <p>Photoshop, Lightroom and Illustrator for retouching, compositing, colour grading, logos and vector artwork. This is where the heavy editing happens.</p>
-              <p class="chips"><span>Retouching</span><span>Colour grading</span><span>Compositing</span><span>Logos</span></p>
+              <p>Photoshop and Lightroom for retouching and grading, Illustrator for logos and vector art, Premiere Pro and After Effects for video and motion graphics. This is where the heavy editing happens.</p>
+              <p class="chips"><span>Retouching</span><span>Colour grading</span><span>Video editing</span><span>Motion graphics</span><span>Logos</span></p>
             </div>
           </li>
           <li class="tool">
@@ -203,11 +282,24 @@
     </section>
 
     <!-- TEMPLATES -->
-    <section class="section section--paper" id="templates">
+    <section class="section" id="templates">
       <div class="wrap">
         <div class="section__head">
           <h2>Templates that save you hours</h2>
-          <p>I build template systems, not one-off posts. Layouts, colours, fonts and export sizes are set once. You swap the text and photo, then publish.</p>
+          <p>I build template systems, not one-off posts. Layouts, colours, fonts and export sizes are set once. Try it: change the headline and colour and every layout follows.</p>
+        </div>
+
+        <div class="edit-panel" role="group" aria-label="Customise the templates">
+          <label class="field">Headline<input id="tplText" type="text" maxlength="28" placeholder="Type your own headline" autocomplete="off"></label>
+          <fieldset class="swatches">
+            <legend>Template colour</legend>
+            <div class="swatches__list">
+              <label class="swatch" style="--c:#fda400"><input type="radio" name="tplColor" value="#fda400" aria-label="Amber" checked></label>
+              <label class="swatch" style="--c:#5cc8ff"><input type="radio" name="tplColor" value="#5cc8ff" aria-label="Sky blue"></label>
+              <label class="swatch" style="--c:#ff6b5b"><input type="radio" name="tplColor" value="#ff6b5b" aria-label="Coral"></label>
+              <label class="swatch" style="--c:#4de0b0"><input type="radio" name="tplColor" value="#4de0b0" aria-label="Mint"></label>
+            </div>
+          </fieldset>
         </div>
 
         <!-- EDIT: sample layouts drawn in CSS. Swap for screenshots of your real templates. -->
@@ -216,7 +308,7 @@
             <div class="tpl__art tpl__art--post" style="--ar:1/1">
               <div class="tpl__in">
                 <span class="tpl__ring"></span>
-                <b>Your headline goes here</b>
+                <b data-tpl-text>Your headline goes here</b>
                 <small>Swap the text. Keep the style.</small>
               </div>
             </div>
@@ -226,7 +318,7 @@
             <div class="tpl__art tpl__art--story" style="--ar:9/16">
               <img src="img/cafe.jpg" alt="" width="1200" height="1600" loading="lazy">
               <div class="tpl__in">
-                <b>New drop</b>
+                <b data-tpl-text>New drop</b>
                 <small>Swipe up</small>
               </div>
             </div>
@@ -235,7 +327,7 @@
           <li class="tpl">
             <div class="tpl__art tpl__art--thumb" style="--ar:16/9">
               <img src="img/goa.jpg" alt="" width="935" height="1600" loading="lazy">
-              <div class="tpl__in"><b>Big match<br>day</b></div>
+              <div class="tpl__in"><b data-tpl-text>Big match day</b></div>
             </div>
             <p>Video thumbnail<br><span>1280 × 720</span></p>
           </li>
@@ -243,7 +335,7 @@
             <div class="tpl__art tpl__art--poster" style="--ar:3/4">
               <div class="tpl__in">
                 <span class="tpl__ring"></span>
-                <b>Event name</b>
+                <b data-tpl-text>Event name</b>
                 <small>12 December<br>Jaipur</small>
               </div>
             </div>
@@ -275,7 +367,7 @@
     </section>
 
     <!-- PHOTOGRAPHY -->
-    <section class="section" id="photography">
+    <section class="section section--paper" id="photography">
       <div class="wrap">
         <div class="section__head">
           <h2>Behind the camera too</h2>
@@ -296,7 +388,7 @@
     </section>
 
     <!-- ABOUT -->
-    <section class="section section--paper about" id="about">
+    <section class="section about" id="about">
       <div class="wrap about__grid">
         <figure class="about__photo">
           <img src="img/cafe.jpg" width="1200" height="1600" alt="Mohit Sharma wearing sunglasses at a cafe table" loading="lazy">
@@ -309,6 +401,8 @@
           <h3>What I can do for you</h3>
           <ul class="ticks">
             <li>Photo retouching and colour grading</li>
+            <li>Video editing for reels, events and promos</li>
+            <li>Motion graphics and GFX packages</li>
             <li>Social media and print design</li>
             <li>Template and brand-kit setup in Canva and Figma</li>
             <li>High-volume event photo editing</li>
