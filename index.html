@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>F9Art | Photography and editing by Mohit Sharma</title>
+  <meta name="description" content="Mohit Sharma is a photographer and senior editor behind F9Art. Photo retouching, colour grading, Adobe, Canva and Figma design, and reusable templates. Senior Editor at the National Games Goa 2023.">
+  <meta name="theme-color" content="#020645">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="F9Art | Photography and editing by Mohit Sharma">
+  <meta property="og:description" content="Raw in, finished out. Retouching, colour grading and design by Mohit Sharma.">
+  <meta property="og:image" content="img/og.jpg">
+  <link rel="icon" type="image/png" href="img/favicon.png">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+  <link rel="preload" href="fonts/anybody-var.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/hind-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="wrap site-header__bar">
+      <a class="brand" href="#top" aria-label="F9Art home">
+        <img src="img/logo.png" alt="" width="44" height="44">
+        <span>F9Art</span>
+      </a>
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button>
+      <nav id="site-nav" class="site-nav" aria-label="Main">
+        <a href="#edits">Editing</a>
+        <a href="#tools">Tools</a>
+        <a href="#templates">Templates</a>
+        <a href="#goa">Goa 2023</a>
+        <a href="#photography">Photography</a>
+        <a href="#about">About</a>
+        <a class="btn btn--small" href="#contact">Hire me</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- HERO -->
+    <section class="hero" id="top">
+      <div class="wrap hero__grid">
+        <div class="hero__copy">
+          <h1>Raw in. Finished out.</h1>
+          <p class="lede">I'm Mohit Sharma, a photographer and editor at F9Art. I retouch, colour grade and design so your pictures look the way you meant them to.</p>
+          <div class="actions">
+            <a class="btn btn--amber" href="#edits">See the edits</a>
+            <a class="btn btn--ghost" href="#contact">Start a project</a>
+          </div>
+        </div>
+
+        <div class="lens" id="lens" style="--pos:30%">
+          <div class="lens__frame">
+            <div class="lens__layer lens__layer--edited">
+              <img class="lens__img" src="img/goa.jpg" width="935" height="1600" alt="Mohit Sharma standing in a sports arena, colour graded" fetchpriority="high">
+            </div>
+            <div class="lens__layer lens__layer--raw">
+              <img class="lens__img" src="img/goa.jpg" width="935" height="1600" alt="" fetchpriority="high">
+            </div>
+            <span class="lens__tag lens__tag--raw">Raw</span>
+            <span class="lens__tag lens__tag--edited">Edited</span>
+            <input class="lens__range" id="lensRange" type="range" min="0" max="100" value="50" aria-label="Compare the raw photo with the edited photo" aria-valuetext="50% raw, 50% edited">
+            <div class="lens__handle" aria-hidden="true"><span class="lens__knob"></span></div>
+          </div>
+          <span class="lens__orbit lens__orbit--a" aria-hidden="true"></span>
+          <span class="lens__orbit lens__orbit--b" aria-hidden="true"></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- PROOF STRIP -->
+    <section class="strip" aria-label="Highlights">
+      <div class="wrap strip__grid">
+        <p><strong>Senior Editor</strong> 37th National Games, Goa 2023</p>
+        <p><strong>Adobe, Canva and Figma</strong> used heavily, every working day</p>
+        <p><strong>Template systems</strong> built once, reused by whole teams</p>
+      </div>
+    </section>
+
+    <!-- EDITING / LOOK LAB -->
+    <section class="section section--paper" id="edits">
+      <div class="wrap">
+        <div class="section__head">
+          <h2>The edit is where the picture gets made</h2>
+          <p>Colour, light, skin and cleanup. Pick a look and watch the same photo change.</p>
+        </div>
+
+        <div class="lab">
+          <figure class="lab__photo">
+            <div class="lab__stage" id="labStage">
+              <img id="labImg" src="img/cafe.jpg" width="1200" height="1600" alt="Portrait of Mohit Sharma at a lakeside cafe, shown with the selected look" loading="lazy">
+              <span class="lab__tint" id="labTint" aria-hidden="true"></span>
+            </div>
+            <figcaption id="labCaption">Original, straight from the camera</figcaption>
+          </figure>
+
+          <div class="lab__controls">
+            <fieldset class="looks">
+              <legend class="visually-hidden">Choose a look</legend>
+
+              <label class="look">
+                <input type="radio" name="look" value="original" checked
+                  data-filter="none" data-tint="transparent" data-blend="normal"
+                  data-adj="0,0,0,0,0,0" data-note="Original, straight from the camera">
+                <span class="look__name">Original</span>
+                <span class="look__desc">Straight out of the camera</span>
+              </label>
+
+              <label class="look">
+                <input type="radio" name="look" value="cinematic"
+                  data-filter="contrast(1.16) saturate(.88) brightness(.95) hue-rotate(-6deg)"
+                  data-tint="linear-gradient(180deg, rgba(0,110,150,.7), rgba(255,120,30,.6))" data-blend="overlay"
+                  data-adj="-8,28,-18,12,-10,20" data-note="Cinematic: teal shadows, warm highlights">
+                <span class="look__name">Cinematic</span>
+                <span class="look__desc">Teal shadows, warm highlights</span>
+              </label>
+
+              <label class="look">
+                <input type="radio" name="look" value="golden"
+                  data-filter="sepia(.22) saturate(1.45) contrast(1.06) brightness(1.06) hue-rotate(-8deg)"
+                  data-tint="linear-gradient(180deg, rgba(255,175,0,.55), rgba(255,100,0,.35))" data-blend="overlay"
+                  data-adj="10,8,-12,20,42,6" data-note="Golden hour: warm, glowing skin">
+                <span class="look__name">Golden hour</span>
+                <span class="look__desc">Warm, glowing skin tones</span>
+              </label>
+
+              <label class="look">
+                <input type="radio" name="look" value="mono"
+                  data-filter="grayscale(1) contrast(1.28) brightness(.98)"
+                  data-tint="transparent" data-blend="normal"
+                  data-adj="-4,34,-10,-6,0,24" data-note="Mono: deep blacks, strong contrast">
+                <span class="look__name">Mono</span>
+                <span class="look__desc">Deep blacks, strong contrast</span>
+              </label>
+
+              <label class="look">
+                <input type="radio" name="look" value="matte"
+                  data-filter="contrast(.9) saturate(.85) brightness(1.08)"
+                  data-tint="rgba(30,30,90,.16)" data-blend="normal"
+                  data-adj="8,-22,-30,38,6,10" data-note="Matte: lifted blacks, soft and editorial">
+                <span class="look__name">Matte</span>
+                <span class="look__desc">Lifted blacks, soft and editorial</span>
+              </label>
+
+              <label class="look">
+                <input type="radio" name="look" value="night"
+                  data-filter="hue-rotate(14deg) saturate(1.1) contrast(1.12) brightness(.85)"
+                  data-tint="linear-gradient(180deg, rgba(20,40,200,.7), rgba(2,6,69,.5))" data-blend="overlay"
+                  data-adj="-18,20,-8,10,-34,28" data-note="Night blue: cool, moody, high contrast">
+                <span class="look__name">Night blue</span>
+                <span class="look__desc">Cool, moody, high contrast</span>
+              </label>
+            </fieldset>
+
+            <div class="adjust" aria-label="Edit settings for the selected look (illustrative)">
+              <div class="adjust__row" data-adj-row><span>Exposure</span><span class="adjust__track"><i></i></span><output>0</output></div>
+              <div class="adjust__row" data-adj-row><span>Contrast</span><span class="adjust__track"><i></i></span><output>0</output></div>
+              <div class="adjust__row" data-adj-row><span>Highlights</span><span class="adjust__track"><i></i></span><output>0</output></div>
+              <div class="adjust__row" data-adj-row><span>Shadows</span><span class="adjust__track"><i></i></span><output>0</output></div>
+              <div class="adjust__row" data-adj-row><span>Warmth</span><span class="adjust__track"><i></i></span><output>0</output></div>
+              <div class="adjust__row" data-adj-row><span>Grain</span><span class="adjust__track"><i></i></span><output>0</output></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TOOLS -->
+    <section class="section" id="tools">
+      <div class="wrap">
+        <div class="section__head">
+          <h2>Fluent in the tools clients actually use</h2>
+          <p>Years of heavy, daily work in Adobe, Canva and Figma. I pick the one that gets your job done fastest.</p>
+        </div>
+
+        <!-- EDIT: dummy text. Replace with your real experience. -->
+        <ul class="tools">
+          <li class="tool">
+            <h3>Adobe</h3>
+            <div>
+              <p>Photoshop, Lightroom and Illustrator for retouching, compositing, colour grading, logos and vector artwork. This is where the heavy editing happens.</p>
+              <p class="chips"><span>Retouching</span><span>Colour grading</span><span>Compositing</span><span>Logos</span></p>
+            </div>
+          </li>
+          <li class="tool">
+            <h3>Canva</h3>
+            <div>
+              <p>Quick, on-brand layouts for social posts, posters and presentations. I set up brand kits and templates so your team can publish without me.</p>
+              <p class="chips"><span>Social posts</span><span>Posters</span><span>Brand kits</span><span>Presentations</span></p>
+            </div>
+          </li>
+          <li class="tool">
+            <h3>Figma</h3>
+            <div>
+              <p>Screens, layouts and shared components with auto layout, tidy files and clean handoff, so designers and developers work from the same page.</p>
+              <p class="chips"><span>UI layouts</span><span>Components</span><span>Prototypes</span><span>Handoff</span></p>
+            </div>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- TEMPLATES -->
+    <section class="section section--paper" id="templates">
+      <div class="wrap">
+        <div class="section__head">
+          <h2>Templates that save you hours</h2>
+          <p>I build template systems, not one-off posts. Layouts, colours, fonts and export sizes are set once. You swap the text and photo, then publish.</p>
+        </div>
+
+        <!-- EDIT: sample layouts drawn in CSS. Swap for screenshots of your real templates. -->
+        <ul class="tpls" aria-label="Sample template layouts">
+          <li class="tpl">
+            <div class="tpl__art tpl__art--post" style="--ar:1/1">
+              <div class="tpl__in">
+                <span class="tpl__ring"></span>
+                <b>Your headline goes here</b>
+                <small>Swap the text. Keep the style.</small>
+              </div>
+            </div>
+            <p>Instagram post<br><span>1080 × 1080</span></p>
+          </li>
+          <li class="tpl">
+            <div class="tpl__art tpl__art--story" style="--ar:9/16">
+              <img src="img/cafe.jpg" alt="" width="1200" height="1600" loading="lazy">
+              <div class="tpl__in">
+                <b>New drop</b>
+                <small>Swipe up</small>
+              </div>
+            </div>
+            <p>Story or reel cover<br><span>1080 × 1920</span></p>
+          </li>
+          <li class="tpl">
+            <div class="tpl__art tpl__art--thumb" style="--ar:16/9">
+              <img src="img/goa.jpg" alt="" width="935" height="1600" loading="lazy">
+              <div class="tpl__in"><b>Big match<br>day</b></div>
+            </div>
+            <p>Video thumbnail<br><span>1280 × 720</span></p>
+          </li>
+          <li class="tpl">
+            <div class="tpl__art tpl__art--poster" style="--ar:3/4">
+              <div class="tpl__in">
+                <span class="tpl__ring"></span>
+                <b>Event name</b>
+                <small>12 December<br>Jaipur</small>
+              </div>
+            </div>
+            <p>Poster<br><span>A3 print</span></p>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- NATIONAL GAMES GOA -->
+    <section class="section section--navy goa" id="goa">
+      <div class="wrap goa__grid">
+        <figure class="goa__photo">
+          <img src="img/goa.jpg" width="935" height="1600" alt="Mohit Sharma at a 37th National Games Goa 2023 venue wearing his accreditation lanyard" loading="lazy">
+        </figure>
+        <div class="goa__copy">
+          <p class="goa__kicker">37th National Games</p>
+          <h2>Senior Editor, Goa 2023</h2>
+          <!-- EDIT: dummy text about the role. Replace with your real work. -->
+          <p class="lede">I ran the edit desk at one of India's biggest multi-sport events, selecting, grading and delivering images while the Games were still being played.</p>
+          <ul class="ticks">
+            <li>Selected and graded event photos for fast delivery</li>
+            <li>Kept one consistent look across venues and editors</li>
+            <li>Turned content around on live-event deadlines</li>
+          </ul>
+          <a class="btn btn--amber" href="#contact">Work with an event-ready editor</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- PHOTOGRAPHY -->
+    <section class="section" id="photography">
+      <div class="wrap">
+        <div class="section__head">
+          <h2>Behind the camera too</h2>
+          <p>Portraits, events and everyday scenes, shot to leave room for a strong edit.</p>
+        </div>
+        <!-- EDIT: sample frames. Replace with your best photographs. -->
+        <div class="frames">
+          <figure class="frame">
+            <img src="img/goa.jpg" width="935" height="1600" alt="Arena seating and banners at a National Games venue" loading="lazy" style="object-position:50% 0%">
+            <figcaption>Arena, Goa</figcaption>
+          </figure>
+          <figure class="frame">
+            <img src="img/cafe.jpg" width="1200" height="1600" alt="Portrait with soft lakeside light and hills out of focus behind" loading="lazy" style="object-position:50% 6%">
+            <figcaption>Lakeside light</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABOUT -->
+    <section class="section section--paper about" id="about">
+      <div class="wrap about__grid">
+        <figure class="about__photo">
+          <img src="img/cafe.jpg" width="1200" height="1600" alt="Mohit Sharma wearing sunglasses at a cafe table" loading="lazy">
+        </figure>
+        <div class="about__copy">
+          <h2>Hi, I'm Mohit</h2>
+          <!-- EDIT: dummy bio. Replace with your own words. -->
+          <p class="lede">I started F9Art to give photographers, brands and event teams an editor who cares about the last 10% of a picture, the part people feel but can't name.</p>
+          <p>I work fast, keep files organised and explain my choices in plain language. If you need a look you can repeat, I'll build it as a template so it stays consistent after I'm gone.</p>
+          <h3>What I can do for you</h3>
+          <ul class="ticks">
+            <li>Photo retouching and colour grading</li>
+            <li>Social media and print design</li>
+            <li>Template and brand-kit setup in Canva and Figma</li>
+            <li>High-volume event photo editing</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- CONTACT -->
+    <section class="section section--amber contact" id="contact">
+      <div class="wrap">
+        <h2>Have photos to fix or a design to build?</h2>
+        <p class="lede">Send a few samples and tell me what you need. I'll reply with a plan and a quote.</p>
+        <div class="actions" id="contactActions">
+          <a class="btn btn--navy" id="linkEmail" href="mailto:hello@example.com">Email me</a>
+          <a class="btn btn--outline" id="linkWhatsapp" href="https://wa.me/910000000000">WhatsApp</a>
+          <a class="btn btn--outline" id="linkInstagram" href="https://instagram.com/">Instagram</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap site-footer__bar">
+      <a class="brand" href="#top" aria-label="F9Art home">
+        <img src="img/logo.png" alt="" width="44" height="44">
+        <span>F9Art Studio</span>
+      </a>
+      <p>Photography and editing by Mohit Sharma. © <span id="year">2026</span> F9Art.</p>
+    </div>
+  </footer>
+
+  <script src="js/main.js" defer></script>
+</body>
+</html>
