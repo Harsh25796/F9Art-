@@ -134,21 +134,68 @@
       </div>
     </section>
 
-    <!-- SERVICES. EDIT: rename, add or remove cards. -->
+    <!-- SERVICES TREE. EDIT: rename branches, add or remove items. Each branch is one <li class="branch">; the items are the <li> inside .leaves. The data-service value must match an option in the quote form. -->
     <section class="section" id="services">
       <div class="wrap">
         <div class="section__head">
           <h2>What we make</h2>
-          <p>One editor for the whole job, so the video, graphics and photos all look like they belong together.</p>
+          <p>One studio for the whole job, so the video, graphics and ads all look like they belong together. Tap a branch to see everything under it.</p>
+          <button type="button" class="treebtn" id="treeToggle" aria-pressed="false">Open all branches</button>
         </div>
-        <ul class="services">
-          <li><h3>Video editing</h3><p>Promos, brand films, event aftermovies and YouTube edits. Clean cuts, sound sync and a finished grade.</p></li>
-          <li><h3>Reels and shorts</h3><p>Vertical edits with captions, beat-synced cuts and hooks built for the first two seconds.</p></li>
-          <li><h3>Motion graphics</h3><p>Logo reveals, lower thirds, scoreboards, title cards and transitions in Premiere Pro and After Effects.</p></li>
-          <li><h3>Photo retouching</h3><p>Colour correction, skin and object clean-up, composites and high-volume event photo edits in Lightroom and Photoshop.</p></li>
-          <li><h3>Social and print design</h3><p>Posts, stories, thumbnails, posters and brochures in Canva, Figma and Illustrator.</p></li>
-          <li><h3>Templates and brand kits</h3><p>Editable templates and a simple brand kit, so your team can make on-brand posts without starting from scratch.</p></li>
-        </ul>
+        <div class="tree">
+          <p class="tree__root"><img src="img/logo.png" alt="" width="40" height="40"><span>F9Art Studio</span></p>
+          <ul class="tree__branches">
+          <li class="branch">
+            <details open>
+              <summary><span class="branch__n">01</span><span class="branch__t"><strong>Video editing</strong><small>Reels, ads, brand films, YouTube and corporate videos.</small></span></summary>
+              <ul class="leaves"><li>Reels and shorts</li><li>Ads and promos</li><li>Brand films</li><li>YouTube videos</li><li>Corporate videos</li><li>Event aftermovies</li><li>Colour grading</li><li>Sound sync and subtitles</li></ul>
+              <a class="branch__cta" href="#contact" data-service="Video editing">Get a quote for this</a>
+            </details>
+          </li>
+          <li class="branch">
+            <details>
+              <summary><span class="branch__n">02</span><span class="branch__t"><strong>Motion graphics</strong><small>2D and 3D animation, explainers, typography and logo animation.</small></span></summary>
+              <ul class="leaves"><li>2D animation</li><li>3D animation</li><li>Explainer videos</li><li>Kinetic typography</li><li>Logo animation</li><li>Lower thirds and titles</li><li>Transitions and overlays</li></ul>
+              <a class="branch__cta" href="#contact" data-service="Motion graphics">Get a quote for this</a>
+            </details>
+          </li>
+          <li class="branch">
+            <details>
+              <summary><span class="branch__n">03</span><span class="branch__t"><strong>VFX and compositing</strong><small>Visual effects, clean-up, compositing and day-to-night.</small></span></summary>
+              <ul class="leaves"><li>Visual effects</li><li>Green screen keying</li><li>Clean-up and object removal</li><li>Compositing</li><li>Day-to-night</li><li>Tracking and screen replacement</li></ul>
+              <a class="branch__cta" href="#contact" data-service="VFX and compositing">Get a quote for this</a>
+            </details>
+          </li>
+          <li class="branch">
+            <details>
+              <summary><span class="branch__n">04</span><span class="branch__t"><strong>Graphic and print media</strong><small>Brand creatives, social designs, thumbnails and print.</small></span></summary>
+              <ul class="leaves"><li>Brand creatives</li><li>Social media designs</li><li>Thumbnails</li><li>Posters and flyers</li><li>Brochures and catalogues</li><li>Templates and brand kits</li><li>Photo retouching</li></ul>
+              <a class="branch__cta" href="#contact" data-service="Graphic and print media">Get a quote for this</a>
+            </details>
+          </li>
+          <li class="branch">
+            <details>
+              <summary><span class="branch__n">05</span><span class="branch__t"><strong>Commercial production</strong><small>Brand films, promo films, corporate and real estate videos.</small></span></summary>
+              <ul class="leaves"><li>Brand films</li><li>Promotional films</li><li>Corporate videos</li><li>Real estate films</li><li>Product shoots</li><li>Event coverage</li></ul>
+              <a class="branch__cta" href="#contact" data-service="Commercial production">Get a quote for this</a>
+            </details>
+          </li>
+          <li class="branch">
+            <details>
+              <summary><span class="branch__n">06</span><span class="branch__t"><strong>Social media content</strong><small>Reels, podcasts and short-form content, planned and cut for each platform.</small></span></summary>
+              <ul class="leaves"><li>Instagram reels</li><li>YouTube Shorts</li><li>Podcast clips</li><li>Short-form series</li><li>Captions and hooks</li><li>Monthly content packages</li></ul>
+              <a class="branch__cta" href="#contact" data-service="Social media content">Get a quote for this</a>
+            </details>
+          </li>
+          <li class="branch">
+            <details>
+              <summary><span class="branch__n">07</span><span class="branch__t"><strong>Performance marketing and advertisement</strong><small>Ad creatives built to get clicks and sales.</small></span></summary>
+              <ul class="leaves"><li>Video ads for Meta and Google</li><li>Static and carousel ads</li><li>A/B creative variations</li><li>UGC-style ads</li><li>Landing page visuals</li><li>Offer and sale campaigns</li></ul>
+              <a class="branch__cta" href="#contact" data-service="Performance marketing and advertisement">Get a quote for this</a>
+            </details>
+          </li>
+          </ul>
+        </div>
       </div>
     </section>
 
@@ -594,11 +641,12 @@
             <label for="qService">What do you need?</label>
             <select id="qService" name="service">
               <option>Video editing</option>
-              <option>Reels and shorts</option>
               <option>Motion graphics</option>
-              <option>Photo retouching</option>
-              <option>Social and print design</option>
-              <option>Templates and brand kit</option>
+              <option>VFX and compositing</option>
+              <option>Graphic and print media</option>
+              <option>Commercial production</option>
+              <option>Social media content</option>
+              <option>Performance marketing and advertisement</option>
               <option>Something else</option>
             </select>
           </div>

@@ -426,3 +426,20 @@ if (quote) {
     window.open("https://wa.me/" + CONTACT.whatsapp + "?text=" + encodeURIComponent(text), "_blank", "noopener");
   });
 }
+
+
+/* ---- Services tree ---- */
+const treeBtn = $("#treeToggle");
+if (treeBtn) {
+  const branches = $$(".branch details");
+  treeBtn.addEventListener("click", () => {
+    const open = treeBtn.getAttribute("aria-pressed") !== "true";
+    branches.forEach((d) => { d.open = open; });
+    treeBtn.setAttribute("aria-pressed", String(open));
+    treeBtn.textContent = open ? "Close all branches" : "Open all branches";
+  });
+}
+$$(".branch__cta").forEach((a) => a.addEventListener("click", () => {
+  const sel = $("#qService");
+  if (sel) sel.value = a.dataset.service;
+}));
