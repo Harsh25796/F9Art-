@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://f9art-portfolio.onrender.com/sitemap.xml

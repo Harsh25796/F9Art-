@@ -5,6 +5,7 @@ const CONTACT = {
   email: "hello@example.com",          // your email address
   whatsapp: "910000000000",            // number with country code, digits only
   instagram: "https://instagram.com/", // full profile link
+  youtube: "https://youtube.com/",     // full channel link
 };
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -338,6 +339,8 @@ const setHref = (id, href) => { const el = document.getElementById(id); if (el) 
 setHref("linkEmail", "mailto:" + CONTACT.email);
 setHref("linkWhatsapp", "https://wa.me/" + CONTACT.whatsapp);
 setHref("linkInstagram", CONTACT.instagram);
+setHref("socialInstagram", CONTACT.instagram);
+setHref("socialYoutube", CONTACT.youtube);
 setHref("fabWhatsapp", "https://wa.me/" + CONTACT.whatsapp);
 const year = document.getElementById("year");
 if (year) year.textContent = new Date().getFullYear();
@@ -439,7 +442,43 @@ if (treeBtn) {
     treeBtn.textContent = open ? "Close all branches" : "Open all branches";
   });
 }
-$$(".branch__cta").forEach((a) => a.addEventListener("click", () => {
+/* Any link with data-service pre-fills the quote form */
+$$("a[data-service]").forEach((a) => a.addEventListener("click", () => {
   const sel = $("#qService");
+  const msg = $("#qMsg");
   if (sel) sel.value = a.dataset.service;
+  if (msg && a.dataset.note && !msg.value.trim()) msg.value = "I'm interested in: " + a.dataset.note + ". ";
 }));
+
+/* ---- Case studies ---- */
+const caseBox = $("#caseBox");
+if (caseBox) {
+  const mk = (src) => { const v = document.createElement("video"); v.src = src; v.controls = true; v.loop = true; v.playsInline = true; v.preload = "metadata"; return v; };
+  const reset = () => { $$("video", caseBox).forEach((v) => v.pause()); $("#caseVideo").replaceChildren(); $("#caseBreak").replaceChildren(); };
+  $$(".case-card").forEach((card) => card.addEventListener("click", () => {
+    const d = card.dataset;
+    reset();
+    $("#caseTitle").textContent = d.title;
+    $("#caseClient").textContent = d.client;
+    $("#caseRole").textContent = d.role;
+    $("#caseIdea").textContent = d.idea;
+    $("#caseDeliver").textContent = d.deliver;
+    const main = mk(d.src); main.autoplay = true; main.muted = true;
+    $("#caseVideo").append(main);
+    $("#caseBreakWrap").hidden = !d.break;
+    if (d.break) $("#caseBreak").append(mk(d.break));
+    const cta = $("#caseCta");
+    cta.dataset.service = "Video editing";
+    cta.dataset.note = "a project like " + d.title;
+    if (typeof caseBox.showModal === "function") caseBox.showModal(); else caseBox.setAttribute("open", "");
+  }));
+  $("#caseClose").addEventListener("click", () => caseBox.close());
+  caseBox.addEventListener("click", (e) => { if (e.target === caseBox) caseBox.close(); });
+  caseBox.addEventListener("close", reset);
+  $("#caseCta").addEventListener("click", () => {
+    const sel = $("#qService"), msg = $("#qMsg"), c = $("#caseCta");
+    if (sel) sel.value = c.dataset.service;
+    if (msg && !msg.value.trim()) msg.value = "I'm interested in: " + c.dataset.note + ". ";
+    caseBox.close();
+  });
+}

@@ -629,6 +629,85 @@ p { max-width: 38rem; text-wrap: pretty; }
 .demos-intro { padding-block: 1.5rem; }
 .demos-intro p { max-width: 52rem; font-size: 1.1rem; }
 
+/* ---------- Case studies ---------- */
+.cases { display: grid; gap: 1.25rem; }
+.case-card { position: relative; display: block; width: 100%; padding: 0; overflow: hidden; cursor: pointer; border: 0; border-radius: var(--radius); background: var(--navy); color: var(--white); text-align: left; font: inherit; }
+.case-card img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; transition: scale .5s ease; }
+.case-card:hover img { scale: 1.04; }
+.case-card__t { position: absolute; inset: auto 0 0 0; display: grid; gap: .1rem; padding: 2.5rem 1rem .9rem; font: 750 1.25rem/1.2 var(--display); font-stretch: 110%; background: linear-gradient(0deg, rgba(2,6,69,.92), transparent); }
+.case-card__t small { font: 600 .78rem/1.2 var(--body); letter-spacing: .06em; text-transform: uppercase; color: var(--amber); }
+@media (min-width: 52rem) { .cases { grid-template-columns: repeat(3, 1fr); } }
+
+.casebox { width: min(94vw, 56rem); max-height: 94svh; padding: 0; border: 0; border-radius: var(--radius); background: var(--white); color: var(--text); overflow: auto; }
+.casebox::backdrop { background: rgba(2,6,69,.88); }
+.casebox video { display: block; width: 100%; max-height: 60svh; background: #000; }
+.casebox__body { display: grid; gap: 1rem; padding: clamp(1.25rem, 3vw, 2rem); justify-items: start; }
+.casebox__body h3 { font-size: 1.75rem; color: var(--navy); }
+.casebox__facts { display: grid; gap: .75rem; margin: 0; width: 100%; }
+.casebox__facts dt { font: 600 .8rem/1.2 var(--body); letter-spacing: .06em; text-transform: uppercase; color: var(--amber-dark); }
+.casebox__facts dd { margin: 0; }
+.casebox__label { font: 600 .8rem/1.2 var(--body); letter-spacing: .06em; text-transform: uppercase; color: var(--amber-dark); margin-bottom: .4rem; }
+.casebox__break { width: 100%; }
+.casebox__break[hidden] { display: none; }
+@media (min-width: 40rem) { .casebox__facts { grid-template-columns: 1fr 1fr; } }
+
+/* ---------- Industries ---------- */
+.industries { display: grid; gap: 1rem; grid-template-columns: repeat(2, 1fr); }
+.ind { position: relative; display: block; height: 100%; min-height: 14rem; overflow: hidden; border-radius: var(--radius); background: var(--navy); color: var(--white); text-decoration: none; }
+.ind img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: scale .5s ease; }
+.ind:hover img { scale: 1.06; }
+.ind span { position: absolute; inset: auto 0 0 0; display: grid; gap: .2rem; padding: 3rem .9rem .9rem; font-size: .95rem; line-height: 1.35; background: linear-gradient(0deg, rgba(2,6,69,.95), transparent); }
+.ind strong { font: 750 1.15rem/1.2 var(--display); font-stretch: 110%; color: var(--amber); }
+@media (min-width: 52rem) { .industries { grid-template-columns: repeat(6, 1fr); } .industries li { grid-column: span 2; } .industries li:nth-child(n+4) { grid-column: span 3; } .ind { min-height: 17rem; } }
+
+/* ---------- Weddings ---------- */
+.weddings__grid { display: grid; gap: clamp(2.5rem, 6vw, 4rem); align-items: center; }
+.weddings__copy { display: grid; gap: 1.25rem; justify-items: start; }
+.weddings__copy .lede { color: var(--muted-on-navy); }
+.weddings__copy .ticks { margin-block: .5rem 1rem; }
+.weddings__art { display: grid; gap: 1rem; grid-template-columns: 1fr; justify-items: center; }
+.invite {
+  display: grid; justify-items: center; gap: .6rem; width: min(100%, 22rem); aspect-ratio: 3 / 4; align-content: center; padding: 2rem;
+  text-align: center; color: #5a3a00; background: #fff8e8; border: 6px double var(--amber); border-radius: 4px; box-shadow: 0 14px 40px rgba(0,0,0,.4);
+}
+.invite__top { font: 600 .8rem var(--body); letter-spacing: .14em; text-transform: uppercase; }
+.invite__names { font: 800 clamp(2rem, 7vw, 2.8rem)/1.05 var(--display); font-stretch: 112%; color: #3a1f00; }
+.invite__names i { display: block; font: 400 1.6rem var(--body); color: var(--amber-dark); }
+.invite__line { width: 4rem; border-top: 2px solid var(--amber); }
+.invite__date { font: 700 1.2rem var(--display); letter-spacing: .12em; }
+.invite__place { font: 600 .9rem var(--body); letter-spacing: .14em; text-transform: uppercase; }
+.album { display: grid; grid-template-columns: 1.3fr 1fr; gap: 4px; width: min(100%, 22rem); padding: 6px; background: var(--white); border-radius: 4px; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+.album img { width: 100%; height: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+@media (min-width: 62rem) { .weddings__grid { grid-template-columns: 1fr 1fr; } .weddings__art { justify-items: end; } }
+
+/* ---------- Packages ---------- */
+.plans { display: grid; gap: 1.25rem; }
+.plan { position: relative; display: grid; gap: 1rem; align-content: start; padding: clamp(1.4rem, 3vw, 2rem); background: var(--navy-2); border: 1.5px solid rgba(255,255,255,.18); border-radius: var(--radius); }
+.plan--hot { border-color: var(--amber); background: #101a7a; }
+.plan__flag { position: absolute; top: -.8rem; left: 1.25rem; padding: .15rem .8rem; font: 600 .8rem/1.4 var(--body); color: var(--navy); background: var(--amber); border-radius: 999px; }
+.plan h3 { font-size: 1.6rem; }
+.plan__price { font: 800 2.2rem/1.1 var(--display); font-stretch: 112%; color: var(--amber); }
+.plan__price small { display: block; font: 600 .85rem/1.4 var(--body); color: var(--muted-on-navy); }
+.plan__price small:last-child { display: inline; }
+.plan .ticks { margin-block: .25rem 1rem; }
+.plan .btn { justify-self: start; }
+@media (min-width: 52rem) { .plans { grid-template-columns: repeat(3, 1fr); align-items: stretch; } }
+
+/* ---------- Social ---------- */
+.social__grid { display: grid; gap: 2rem; align-items: center; }
+.social__copy { display: grid; gap: 1.1rem; justify-items: start; }
+.social__copy .actions { margin-top: .5rem; }
+.social__tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: .6rem; }
+.social__tiles img { width: 100%; aspect-ratio: 9 / 16; object-fit: cover; border-radius: var(--radius); }
+@media (min-width: 52rem) { .social__grid { grid-template-columns: 1fr 1fr; } .social__tiles { max-width: 28rem; justify-self: end; } }
+
+/* ---------- Free sample offer ---------- */
+.offer { background: var(--navy); color: var(--white); padding-block: clamp(2rem, 5vw, 3rem); border-top: 4px solid var(--amber); }
+.offer__bar { display: grid; gap: 1.25rem; align-items: center; }
+.offer h2 { font-size: clamp(1.6rem, 4vw, 2.4rem); }
+.offer p { margin-top: .5rem; color: var(--muted-on-navy); }
+@media (min-width: 52rem) { .offer__bar { grid-template-columns: 1fr auto; gap: 2rem; } }
+
 /* ---------- Gallery ---------- */
 .gallery { display: grid; gap: .75rem; grid-template-columns: repeat(2, 1fr); align-items: start; }
 .pic { background: var(--navy); }
