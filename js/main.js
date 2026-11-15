@@ -27,7 +27,7 @@ if (toggle && nav) {
   });
 }
 
-/* ---- Hero raw / edited slider ---- */
+/* ---- Before / after slider ---- */
 const lens = $("#lens");
 const lensRange = $("#lensRange");
 
@@ -63,7 +63,10 @@ if (lens && lensRange) {
     };
     lensRange.value = 0;
     setLens(0);
-    setTimeout(() => requestAnimationFrame(frame), 500);
+    const introIO = new IntersectionObserver((es) => {
+      if (es.some((e) => e.isIntersecting)) { introIO.disconnect(); setTimeout(() => requestAnimationFrame(frame), 300); }
+    }, { threshold: 0.5 });
+    introIO.observe(lens);
   }
 }
 
@@ -335,5 +338,91 @@ const setHref = (id, href) => { const el = document.getElementById(id); if (el) 
 setHref("linkEmail", "mailto:" + CONTACT.email);
 setHref("linkWhatsapp", "https://wa.me/" + CONTACT.whatsapp);
 setHref("linkInstagram", CONTACT.instagram);
+setHref("fabWhatsapp", "https://wa.me/" + CONTACT.whatsapp);
 const year = document.getElementById("year");
 if (year) year.textContent = new Date().getFullYear();
+
+
+/* =====================================================================
+   Showreel: hero video, work grid, reels, lightbox, quote form
+   ===================================================================== */
+
+/* ---- Hero video: show the poster only if the visitor prefers less motion ---- */
+const heroVideo = $("#heroVideo");
+if (heroVideo && reduceMotion) { heroVideo.removeAttribute("autoplay"); heroVideo.pause(); }
+
+/* ---- Grid and reel clips load and play only while on screen ---- */
+const clips = $$(".work video, .reel video");
+if (clips.length && !reduceMotion && "IntersectionObserver" in window) {
+  const clipIO = new IntersectionObserver((entries) => {
+    entries.forEach((e) => {
+      const v = e.target;
+      if (e.isIntersecting) {
+        if (!v.getAttribute("src")) v.src = v.dataset.src;
+        v.play().catch(() => {});
+      } else {
+        v.pause();
+      }
+    });
+  }, { threshold: 0.35 });
+  clips.forEach((v) => clipIO.observe(v));
+}
+
+/* ---- Work filters ---- */
+const filterBtns = $$(".filter");
+filterBtns.forEach((btn) => btn.addEventListener("click", () => {
+  const f = btn.dataset.filter;
+  filterBtns.forEach((b) => { const on = b === btn; b.classList.toggle("is-active", on); b.setAttribute("aria-pressed", String(on)); });
+  $$("#works > li").forEach((li) => { li.hidden = f !== "all" && li.dataset.cat !== f; });
+}));
+
+/* ---- Lightbox for clips and photos ---- */
+const box = $("#lightbox");
+if (box) {
+  const stage = $("#lightboxStage");
+  const title = $("#lightboxTitle");
+  const clear = () => { stage.querySelectorAll("video").forEach((v) => v.pause()); stage.replaceChildren(); };
+
+  $$(".work, .reel, .pic").forEach((btn) => btn.addEventListener("click", () => {
+    const src = btn.dataset.src;
+    const isVideo = /\.(mp4|webm|mov)$/i.test(src);
+    let el;
+    if (isVideo) {
+      el = document.createElement("video");
+      el.controls = true; el.autoplay = true; el.loop = true; el.playsInline = true;
+      el.src = src;
+    } else {
+      el = document.createElement("img");
+      el.src = src; el.alt = btn.dataset.title || "";
+    }
+    clear();
+    stage.append(el);
+    title.textContent = btn.dataset.title || "";
+    if (typeof box.showModal === "function") box.showModal(); else box.setAttribute("open", "");
+  }));
+
+  $("#lightboxClose").addEventListener("click", () => box.close());
+  box.addEventListener("click", (e) => { if (e.target === box) box.close(); });
+  box.addEventListener("close", clear);
+}
+
+/* ---- Quote form: no server needed, it opens WhatsApp with the message filled in ---- */
+const quote = $("#quoteForm");
+if (quote) {
+  quote.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const name = quote.elements.name.value.trim();
+    const contact = quote.elements.contact.value.trim();
+    const err = $("#quoteError");
+    if (!name || !contact) { err.hidden = false; (name ? quote.elements.contact : quote.elements.name).focus(); return; }
+    err.hidden = true;
+    const text = [
+      "Hi Mohit, I'd like a quote.",
+      "Name: " + name,
+      "Contact: " + contact,
+      "Service: " + quote.elements.service.value,
+      "Project: " + (quote.elements.message.value.trim() || "(will share details)"),
+    ].join("\n");
+    window.open("https://wa.me/" + CONTACT.whatsapp + "?text=" + encodeURIComponent(text), "_blank", "noopener");
+  });
+}

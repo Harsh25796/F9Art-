@@ -8,6 +8,7 @@ Plain HTML, CSS and JavaScript. No build step.
 - **Text:** `index.html`. Sections marked `EDIT:` in comments hold placeholder copy.
 - **Contact buttons:** the `CONTACT` block at the top of `js/main.js`.
 - **Photos:** replace files in `img/` (keep the names, or update the `src` attributes).
+- **Videos and work photos:** everything in `media/` is dummy. Replace `hero.mp4` (the top reel, keep it under about 3 MB, no sound), `w1.mp4` to `w8.mp4` (work grid, 16:9), `r1.mp4` to `r4.mp4` (vertical reels, 9:16) and the matching `.jpg` posters (a still frame from each clip). `p1.jpg` to `p6.jpg` are the Photography section. Titles and filter categories are in `index.html` (`data-title`, `data-cat`). Keep each clip small (a few MB at most) so the site stays fast.
 - **Colours and fonts:** variables at the top of `css/styles.css`.
 
 ## Run locally
