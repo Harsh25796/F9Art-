@@ -2,10 +2,10 @@
 
 /* ---- Contact details: change these three lines and the buttons update ---- */
 const CONTACT = {
-  email: "hello@example.com",          // your email address
-  whatsapp: "910000000000",            // number with country code, digits only
-  instagram: "https://instagram.com/", // full profile link
-  youtube: "https://youtube.com/",     // full channel link
+  email: "mohitss1112@gmail.com",      // your email address
+  whatsapp: "919610600538",            // number with country code, digits only
+  instagram: "",                       // full Instagram profile link. Leave "" to hide the button
+  youtube: "",                         // full YouTube channel link. Leave "" to hide the button
 };
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -335,7 +335,7 @@ if (tpls) {
 }
 
 /* ---- Contact links and footer year ---- */
-const setHref = (id, href) => { const el = document.getElementById(id); if (el) el.href = href; };
+const setHref = (id, href) => { const el = document.getElementById(id); if (!el) return; if (href) { el.href = href; el.hidden = false; } else { el.hidden = true; } };
 setHref("linkEmail", "mailto:" + CONTACT.email);
 setHref("linkWhatsapp", "https://wa.me/" + CONTACT.whatsapp);
 setHref("linkInstagram", CONTACT.instagram);
