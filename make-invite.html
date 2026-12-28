@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Invitation maker | F9Art</title><meta name="robots" content="noindex">
+<link rel="icon" href="/img/favicon.png"><link rel="stylesheet" href="/css/site.css"><link rel="stylesheet" href="/css/make-invite.css">
+</head>
+<body class="mk">
+<form id="f" autocomplete="off">
+  <h1>Invitation maker</h1>
+  <fieldset><legend>Theme</legend><div class="themes" id="themes"></div></fieldset>
+  <details open><summary>The couple</summary>
+    <div class="two"><div id="a"></div><div id="b"></div></div>
+  </details>
+  <details open><summary>Occasion and welcome</summary>
+    <label>Occasion<input name="event" maxlength="40" placeholder="wedding, engagement, reception"></label>
+    <label>Symbol<select name="emblem"><option value="ganesh">Ganesh ji</option><option value="lotus">Lotus</option><option value="rings">Rings</option><option value="none">None</option></select></label>
+    <label>Blessing line<input name="bless" maxlength="80"></label>
+    <label>Opening words<textarea name="intro" rows="3" maxlength="300"></textarea></label>
+  </details>
+  <details open><summary>Date and venue</summary>
+    <label>Date and time<input name="date" type="datetime-local"></label>
+    <label>Venue<input name="venue" maxlength="120"></label><label>Address<input name="address" maxlength="200"></label>
+    <label>Google Maps link (optional)<input name="map" type="url" maxlength="600"></label>
+  </details>
+  <details><summary>Your story</summary><div id="story"></div><button type="button" class="btn ghost" data-add="story">Add a chapter</button></details>
+  <details><summary>Events</summary><div id="schedule"></div><button type="button" class="btn ghost" data-add="schedule">Add an event</button></details>
+  <details><summary>Replies and closing line</summary>
+    <label id="rsvpBox">WhatsApp number for replies, with country code<input name="rsvp" inputmode="tel" maxlength="20" placeholder="919876543210"></label>
+    <label>Closing line<textarea name="note" rows="2" maxlength="300"></textarea></label>
+  </details>
+  <section class="out"><h2>Share it</h2>
+    <p class="row"><button type="button" class="btn" id="save">Get the link</button></p><p role="status" id="say"></p>
+    <div id="links" hidden><label>Link for everyone<input id="link" readonly></label>
+      <label>Guest names, one per line<textarea id="guests" rows="4" placeholder="Chacha ji and Chachi ji&#10;Neha and family"></textarea></label><ul id="list"></ul></div>
+  </section>
+</form>
+<div class="phone"><iframe id="view" title="Invitation preview" src="/invite.html"></iframe></div>
+<script type="module" src="/js/make-invite.js"></script>
+</body>
+</html>

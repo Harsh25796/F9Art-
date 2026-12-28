@@ -1,2 +1,7 @@
 .DS_Store
 node_modules/
+portal/node_modules/
+var/
+__pycache__/
+.env
+.venv/

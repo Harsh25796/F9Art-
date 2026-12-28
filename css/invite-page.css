@@ -1,0 +1,61 @@
+@font-face{font-family:"Rozha One";src:url(../fonts/rozha-one-latin-400-normal.woff2);font-display:swap}
+@font-face{font-family:"Rozha Hindi";src:url(../fonts/rozha-one-devanagari-400-normal.woff2);unicode-range:U+0900-097F,U+0964-0965,U+200C-200D;font-display:swap}
+@font-face{font-family:"Yatra One";src:url(../fonts/yatra-one-latin-400-normal.woff2);font-display:swap}
+@font-face{font-family:Marcellus;src:url(../fonts/marcellus-latin-400-normal.woff2);font-display:swap}
+@font-face{font-family:"Cormorant Upright";src:url(../fonts/cormorant-upright-latin-500-normal.woff2);font-display:swap}
+@font-face{font-family:Lora;src:url(../fonts/lora-latin-400-normal.woff2);font-display:swap}
+@font-face{font-family:Lora;src:url(../fonts/lora-latin-400-italic.woff2);font-style:italic;font-display:swap}
+*{box-sizing:border-box;margin:0}html{overflow-x:clip}
+body{background:var(--deep,#111);color:var(--ink,#fff);font:400 1.0625rem/1.65 Lora,"Rozha Hindi",Georgia,serif;overflow-x:clip}
+body.shut{overflow:hidden}
+.wait{padding:40vh 1rem;text-align:center;color:#fff}
+#app{max-width:30rem;margin:0 auto;position:relative;background:var(--bg);box-shadow:0 0 80px rgba(0,0,0,.5)}
+h1,h2,.names,.seal b{font-family:var(--font),"Rozha Hindi",serif;font-weight:400;line-height:1.12;text-wrap:balance;overflow-wrap:break-word}
+button,.btn{font:inherit;cursor:pointer}:focus-visible{outline:3px solid var(--glow);outline-offset:3px}
+.scene{position:relative;height:100svh;overflow:hidden;background:var(--bg)}
+.scene>.back,.scene>.back svg{position:absolute;inset:0;width:100%;height:100%}
+.pair{position:absolute;left:0;right:0;bottom:7%;height:46%;pointer-events:none}
+.who{position:absolute;bottom:0;height:100%;overflow:visible;transition:transform 2.6s cubic-bezier(.3,.1,.3,1)}
+.who.pic{object-fit:contain}
+.a-side{right:49%}.b-side{left:49%}
+.shut .walk .a-side{transform:translateX(-130%)}.shut .walk .b-side{transform:translateX(130%)}
+.walk .who .legs,.walk .who{transform-origin:50% 100%}
+.arm.front{transform-box:fill-box;transform-origin:20% 0;animation:wave 2.4s ease-in-out infinite alternate}.bride .arm.front{transform-origin:90% 0;animation-direction:alternate-reverse}
+@keyframes wave{to{transform:rotate(-14deg)}}
+.eyes{transform-box:fill-box;transform-origin:50% 50%;animation:blink 4.5s infinite}@keyframes blink{0%,95%,100%{transform:scaleY(1)}97.5%{transform:scaleY(.08)}}
+.pair.boat-in{transition:transform 4s cubic-bezier(.2,.5,.2,1);animation:bob 4s ease-in-out infinite;bottom:8%;height:40%}.shut .pair.boat-in{transform:translateX(-120%)}
+.boat{position:absolute;left:2%;width:96%;bottom:-9%;z-index:2}@keyframes bob{50%{translate:0 7px;rotate:-1deg}}
+.pair.swing-in{height:auto;top:-4%;bottom:14%;transform-origin:50% 0;animation:swing 4.4s ease-in-out infinite}.swing-in .who{height:44%;bottom:0}.ropes{position:absolute;left:10%;width:80%;height:100%;bottom:-1%}
+@keyframes swing{0%,100%{transform:rotate(-3.5deg)}50%{transform:rotate(3.5deg)}}
+.half{position:absolute;top:0;bottom:0;width:50.2%;z-index:4;transition:transform 2.4s cubic-bezier(.6,0,.2,1),visibility 0s 2.4s}.half svg{display:block;width:100%;height:100%}
+.scene{perspective:1100px}.half.l{left:0;transform-origin:0 50%}.half.r{right:0;transform-origin:100% 50%}
+.open .half{visibility:hidden}.open .half.l{transform:rotateY(-104deg)}.open .half.r{transform:rotateY(104deg)}
+.open .slide .half.l{transform:translateX(-102%) rotate(-3deg)}.open .slide .half.r{transform:translateX(102%) rotate(3deg)}
+.welcome{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.1rem;padding:1.5rem;text-align:center;transition:opacity .7s,visibility 0s .7s}
+.open .welcome{opacity:0;visibility:hidden}
+.plaque{background:var(--paper);color:var(--ink);padding:1.6rem 1.4rem 1.9rem;width:min(100%,21rem);border:2px solid var(--glow);outline:1px solid var(--glow);outline-offset:-9px;box-shadow:0 18px 50px rgba(0,0,0,.45)}
+.plaque svg{width:5.6rem;height:5.6rem;color:var(--accent)}.plaque h1{font-size:1.95rem;margin:.5rem 0 .3rem}.bless{color:var(--accent)}
+.seal{width:7rem;height:7rem;border:0;border-radius:50%;margin-top:-3.1rem;color:#ffe9c9;background:radial-gradient(circle at 35% 28%,#d8455a,#a11a30 55%,#7c0f22);box-shadow:0 6px 16px rgba(0,0,0,.5),inset 0 0 0 7px rgba(0,0,0,.14);display:grid;place-content:center;animation:breathe 2.2s ease-in-out infinite}
+.seal b{font-size:1.75rem}@keyframes breathe{50%{transform:scale(1.05)}}
+.hint{color:#fff;background:rgba(0,0,0,.55);padding:.25rem 1rem;border-radius:99px}
+.title{position:absolute;z-index:3;top:9%;left:1rem;right:1rem;text-align:center;opacity:0;transition:opacity 1.2s 1.9s}.open .title{opacity:1}
+.title div{display:inline-block;background:var(--paper);color:var(--ink);padding:.9rem 1.7rem 1rem;border:2px solid var(--accent);max-width:100%}.names{font-size:clamp(1.8rem,9vw,2.6rem)}
+.cue{position:absolute;z-index:3;bottom:1.2rem;left:0;right:0;text-align:center;opacity:0;transition:opacity 1s 3s}.open .cue{opacity:1}.cue a{color:#fff;background:rgba(0,0,0,.6);padding:.35rem 1.1rem;border-radius:99px;text-decoration:none}
+section{padding:4.5rem 1.6rem;text-align:center}
+.card{background:var(--paper)}.card p{max-width:24rem;margin:0 auto}.card .names{color:var(--accent);margin:1.8rem 0 .3rem;font-size:2.6rem}.amp{font:400 2rem var(--font);color:var(--accent);margin-top:1.4rem!important}
+.card .when{margin-top:2.4rem;font-size:1.25rem}
+.count{background:var(--bg);color:var(--on)}.count ul{list-style:none;padding:0;display:grid;grid-template-columns:repeat(4,1fr);gap:.5rem;margin-top:1.3rem}.count b{display:block;font:400 2.3rem/1.1 var(--font);color:var(--glow);font-variant-numeric:tabular-nums}
+.story{background:var(--deep);color:var(--on);padding:0}.story>h2{padding:4rem 1.5rem 1rem;font-size:2.2rem}.story article{min-height:78svh;display:flex;flex-direction:column;justify-content:center;padding:2rem 1.6rem}
+.story h3{font:400 1.75rem/1.2 var(--font),"Rozha Hindi";color:var(--glow);margin:1.2rem 0 .5rem}.photo{width:min(100%,19rem);margin:0 auto;background:#fff;padding:.7rem .7rem 2.4rem;box-shadow:0 20px 40px rgba(0,0,0,.45);rotate:-2.5deg}.story article:nth-of-type(even) .photo{rotate:2.5deg}.photo img{display:block;width:100%;aspect-ratio:1;object-fit:cover}
+.story .duo{height:9.5rem;display:flex;justify-content:center}.story .duo .who{position:static;height:100%;transform:none!important}
+.day{background:var(--paper)}.day h2,.venue h2,.reply h2{font-size:2.2rem;margin-bottom:1.6rem}.day ol{list-style:none;padding:0;text-align:left;border-left:2px solid var(--accent);margin-left:.5rem}.day li{position:relative;padding:0 0 2rem 1.6rem}.day li::before{content:"";position:absolute;left:-.55rem;top:.45rem;width:1rem;height:1rem;rotate:45deg;background:var(--accent)}.day time{color:var(--accent)}.day h3{font:400 1.5rem/1.2 var(--font),"Rozha Hindi"}
+.venue{background:var(--bg);color:var(--on)}.btn{display:inline-block;margin-top:1.3rem;padding:.7rem 1.6rem;border:0;background:var(--glow);color:var(--deep);text-decoration:none;border-radius:3px}
+.reply{background:var(--paper);padding-bottom:3rem}.reply form{text-align:left;display:grid;gap:.9rem}.reply input,.reply select{display:block;width:100%;padding:.65rem;font:inherit;color:var(--ink);background:#fff;border:1px solid var(--accent);border-radius:3px}.reply .btn{background:var(--accent);color:#fff;margin:0}
+.end{background:var(--deep);color:var(--on);padding:3.5rem 1.5rem 7rem}.end a{color:inherit}.end small{display:block;margin-top:2.5rem}
+.in{opacity:0;transform:translateY(26px);transition:opacity .9s,transform .9s}.in.on{opacity:1;transform:none}
+.path{position:fixed;z-index:8;bottom:0;left:50%;translate:-50% 0;width:min(100%,30rem);height:3.6rem;pointer-events:none;opacity:0;transition:opacity .5s}.path.on{opacity:1}.path::after{content:"";position:absolute;left:0;right:0;bottom:.35rem;border-bottom:3px dotted var(--glow)}
+.path .who{position:absolute;bottom:.4rem;height:3.1rem;transition:none;transform:none!important;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}.path .who.pic{width:auto}
+#fall{position:fixed;inset:0;z-index:7;pointer-events:none;width:100%;height:100%}
+.sound{position:fixed;z-index:9;top:max(.8rem,env(safe-area-inset-top));right:max(.8rem,calc(50% - 14.2rem));border:1px solid var(--glow);background:var(--deep);color:var(--on);border-radius:99px;padding:.25rem .9rem;font-size:.92rem}
+.tw{animation:tw 3s ease-in-out infinite}@keyframes tw{50%{opacity:.25}}.sway{animation:sway 5s ease-in-out infinite alternate}@keyframes sway{from{transform:rotate(-1.3deg)}to{transform:rotate(1.3deg)}}.rise{animation:rise 9s ease-in-out infinite alternate}@keyframes rise{to{transform:translateY(-46px)}}.wave{animation:wv 3.5s ease-in-out infinite alternate}@keyframes wv{to{transform:translateX(14px)}}.flame{animation:tw 1.3s infinite}
+@media(prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition-duration:.01s!important;transition-delay:0s!important}}

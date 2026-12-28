@@ -23,3 +23,12 @@ Then open http://localhost:8000.
 
 1. In Render, choose New, then Blueprint, and select this repository.
 2. Render reads `render.yaml` and publishes the site as a static site.
+
+## Full site with admin and client login
+
+- `app/` is the Python server, `portal/` is the React admin and client portal (built into `portal/dist`).
+- Try it on your computer: `./run-local.sh`, then open http://localhost:8080/admin. Your login is in the `.env` file.
+- Titles and pictures for the free static site are in `data/works.json`. After editing, run `python3 tools/build.py`.
+- After changing `portal/src`: `cd portal && npm install && npm run build`.
+- Tests: `pip install pytest && python3 -m pytest app/test_app.py`.
+- Invitation maker without the server: `/make-invite.html`. Themes are in `js/invite-art.js`.
