@@ -1,9 +1,9 @@
 // Fill in an invitation, watch it change, and get a link. Works alone (the link holds the whole invitation)
 // or on the server (?id=5), where it saves a short link, photos and replies.
 import { THEMES } from "./invite-art.js";
-import { DEFAULTS, clean, pack } from "./invite-data.js";
+import { DEFAULTS, starter, clean, pack } from "./invite-data.js";
 const $ = (s) => document.querySelector(s), form = $("#f"), view = $("#view"), id = new URLSearchParams(location.search).get("id");
-let d = structuredClone(DEFAULTS), slug = "", online = false;
+let d = starter("mahal", THEMES.mahal), slug = "", online = false;
 const api = async (url, method = "GET", body) => {
   const r = await fetch(url, { method, headers: { "X-F9": "1", ...(body && !(body instanceof FormData) ? { "Content-Type": "application/json" } : {}) }, body: body instanceof FormData ? body : body && JSON.stringify(body) });
   const j = await r.json().catch(() => ({})); if (!r.ok) throw Error(typeof j.detail === "string" ? j.detail : "That didn't work. Please try again."); return j;
@@ -18,10 +18,20 @@ const photo = (label, obj) => { // photos need the server to store them
   i.onchange = async () => { try { say("Uploading…"); const b = new FormData(); b.append("file", i.files[0]); obj.photo = (await api("/api/upload/image", "POST", b)).url; say(""); draw(); changed(); } catch (e) { say(e.message); } };
   return box;
 };
+// Moving to another theme swaps in its sample wording, but keeps everything the person has already changed.
+function switchTo(k) {
+  const was = clean(starter(d.theme, THEMES[d.theme])), next = clean(starter(k, THEMES[k])), now = clean(d), same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+  for (const f of ["event", "emblem", "bless", "intro", "date", "venue", "address", "map", "story", "schedule", "note"]) if (same(now[f], was[f])) d[f] = next[f];
+  for (const w of ["a", "b"]) { for (const f of ["name", "parents", "turban", "beard"]) if (same(now[w][f], was[w][f])) d[w][f] = next[w][f]; d[w].outfit = d[w].accent = ""; }
+  d.theme = k;
+}
 function draw() {
-  $("#themes").replaceChildren(...Object.entries(THEMES).map(([k, t]) => { const i = el("input", { type: "radio", name: "theme", value: k, checked: d.theme === k }); i.onchange = () => { d.theme = k; for (const p of [d.a, d.b]) p.outfit = p.accent = ""; draw(); changed(); }; return el("label", {}, i, el("span", { textContent: t.name })); }));
+const kinds = [...new Set(Object.values(THEMES).map((t) => t.kind))];
+  $("#themes").replaceChildren(...kinds.flatMap((kind) => [el("p", { className: "kind", textContent: kind }), ...Object.entries(THEMES).filter(([, t]) => t.kind === kind).map(([k, t]) => { const i = el("input", { type: "radio", name: "theme", value: k, checked: d.theme === k }); i.onchange = () => { switchTo(k); draw(); changed(); }; return el("label", {}, i, el("span", { textContent: t.name })); })]));
   const t = THEMES[d.theme] || THEMES.mahal;
+  $("#b").hidden = !!t.solo;
   for (const [k, n, who] of [["a", 0, "Groom"], ["b", 1, "Bride"]]) {
+    if (t.solo) { if (!n) $("#a").replaceChildren(field("Who is it for?", d.a, "name", { maxLength: 40 }), field("Line under the name", d.a, "parents", { tag: "textarea", rows: 2, maxLength: 160 }), photo("Use your own cut-out picture instead (PNG)", d.a)); continue; }
     const p = d[k], c = (l, key, def) => { const x = field(l, p, key, { type: "color" }); x.lastChild.value = p[key] || def; return x; };
     $(`#${k}`).replaceChildren(field(`${who}'s name`, p, "name", { maxLength: 40 }), field("Parents", p, "parents", { tag: "textarea", rows: 2, maxLength: 160 }),
       el("div", { className: "sw" }, c("Skin", "skin", n ? "#d9a077" : "#c98d62"), c("Hair", "hair", "#21130e"), c("Outfit", "outfit", t.couple[n].outfit), c(n ? "Dupatta" : "Turban", "accent", t.couple[n].accent)),
@@ -45,7 +55,7 @@ const forGuest = (g) => slug ? `${base}?to=${encodeURIComponent(g)}` : `${base}&
 function guests() {
   $("#list").replaceChildren(...$("#guests").value.split("\n").map((g) => g.trim()).filter(Boolean).slice(0, 500).map((g) => {
     const u = forGuest(g), copy = el("button", { type: "button", className: "mini", textContent: "Copy" }); copy.onclick = async () => { await navigator.clipboard.writeText(u); copy.textContent = "Copied"; };
-    return el("li", {}, el("b", { textContent: g }), copy, el("a", { textContent: "WhatsApp", target: "_blank", rel: "noopener", href: `https://wa.me/?text=${encodeURIComponent(`Dear ${g}, you are invited to the ${d.event} of ${d.a.name} & ${d.b.name}. Open your invitation: ${u}`)}` }));
+    return el("li", {}, el("b", { textContent: g }), copy, el("a", { textContent: "WhatsApp", target: "_blank", rel: "noopener", href: `https://wa.me/?text=${encodeURIComponent(`Dear ${g}, you are invited to the ${d.event} of ${[d.a.name, d.b.name].filter(Boolean).join(" & ")}. Open your invitation: ${u}`)}` }));
   }));
 }
 $("#guests").oninput = guests;

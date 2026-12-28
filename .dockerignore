@@ -1,0 +1,6 @@
+.git
+.env
+.venv
+var
+portal/node_modules
+**/__pycache__

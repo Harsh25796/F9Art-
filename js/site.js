@@ -38,18 +38,32 @@
     document.querySelectorAll(".stack video").forEach((v) => io.observe(v));
   }
 
-  const form = document.getElementById("contactForm");
-  if (form) {
-    const want = new URLSearchParams(location.search).get("service");
-    if (want && [...form.service.options].some((o) => o.value === want)) form.service.value = want;
+  // Enquiry forms: the pop-up on every page and the one on the contact page.
+  const enq = document.getElementById("enquire"), want = new URLSearchParams(location.search).get("service");
+  const choose = (f, v) => { if (v && [...f.elements.service.options].some((o) => o.value === v)) f.elements.service.value = v; };
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-enquire]");
+    if (!b || !enq) return;
+    const f = enq.querySelector(".send"), page = location.pathname.split("/").pop().replace(".html", "");
+    f.dataset.about = b.dataset.enquire; choose(f, b.dataset.service || page);
+    document.getElementById("enqAbout").textContent = b.dataset.enquire ? `About: ${b.dataset.enquire}` : "Tell me what you need. I reply with a price and a date.";
+    nav?.classList.remove("open"); menu?.setAttribute("aria-expanded", "false");
+    enq.showModal();
+  });
+  document.querySelectorAll("form.send").forEach((form) => {
+    if (form.id) choose(form, want);
     form.addEventListener("submit", (e) => {
       e.preventDefault();
-      const d = new FormData(form);
-      const text = `Hi Mohit, I'm ${d.get("name")} (${d.get("contact")}).\nI need: ${form.service.selectedOptions[0].text}\nBy: ${d.get("when") || "not fixed"}\n${d.get("details")}`;
+      const d = new FormData(form), about = form.dataset.about ? ` (${form.dataset.about})` : "", service = form.elements.service.selectedOptions[0].text + about;
+      const text = `Hi Mohit, I'm ${d.get("name")} (${d.get("contact")}).\nI need: ${service}\nBy: ${d.get("when") || "not fixed"}\n${d.get("details")}`;
       // Keeps a copy in the admin page when the site runs on the server; on the static site this does nothing.
-      fetch("/api/enquiries", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json", "X-F9": "1" }, body: JSON.stringify({ name: d.get("name"), contact: d.get("contact"), service: form.service.selectedOptions[0].text, due: d.get("when"), details: d.get("details") }) }).catch(() => {});
+      fetch("/api/enquiries", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json", "X-F9": "1" }, body: JSON.stringify({ name: d.get("name"), contact: d.get("contact"), service, due: d.get("when"), details: d.get("details") }) }).catch(() => {});
       if (e.submitter?.value === "mail") location.href = `mailto:mohitss1112@gmail.com?subject=${encodeURIComponent("Project enquiry")}&body=${encodeURIComponent(text)}`;
       else window.open(`https://wa.me/919610600538?text=${encodeURIComponent(text)}`, "_blank", "noopener");
+      const say = form.querySelector("[role=status]"); if (say) say.textContent = "Your message is ready. Press send there to finish.";
     });
-  }
+  });
+  const drop = document.querySelector(".drop");
+  document.addEventListener("click", (e) => { if (drop?.open && !drop.contains(e.target)) drop.open = false; });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && drop?.open) { drop.open = false; drop.querySelector("summary").focus(); } });
 })();

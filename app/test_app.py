@@ -176,9 +176,9 @@ def test_works_and_uploads(base, admin):
 
 
 def test_private_paths(base):
-    for p in ("/app/main.py", "/var/f9art.db", "/.git/config", "/data/drive.json", "/css/../app/main.py", "/css/%2e%2e/app/main.py", "/uploads/..%2ff9art.db", "/f9art.db", "/render.yaml", "/.env"):
+    for p in ("/app/main.py", "/var/f9art.db", "/.git/config", "/data/drive.json", "/css/../app/main.py", "/css/%2e%2e/app/main.py", "/uploads/..%2ff9art.db", "/f9art.db", "/docker-compose.yml", "/render.yaml", "/.env"):
         assert base.get(p).status_code == 404, p
-    for p in ("/", "/weddings.html", "/admin", "/client", "/blog/", "/css/site.css", "/sitemap.xml", "/invite.html", "/make-invite.html", "/healthz"):
+    for p in ("/", "/weddings.html", "/admin", "/client", "/blog/", "/css/site.css", "/sitemap.xml", "/invite.html", "/make-invite.html", "/about.html", "/privacy.html", "/healthz"):
         assert base.get(p).status_code == 200, p
 
 

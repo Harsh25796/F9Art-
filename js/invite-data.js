@@ -16,6 +16,8 @@ export const DEFAULTS = {
   ],
   note: "Your presence is the only gift we need.", rsvp: "",
 };
+// The wording a theme starts with: a birthday should not open with wedding text.
+export const starter = (theme, t) => structuredClone({ ...DEFAULTS, ...(t?.sample || {}), a: { ...DEFAULTS.a, ...(t?.sample?.a || {}), turban: t?.couple[0].turban !== false }, b: { ...DEFAULTS.b, ...(t?.sample?.b || {}) }, theme });
 const str = (v, n) => String(v ?? "").slice(0, n);
 const url = (v) => { try { const u = new URL(v, location.origin); return ["https:", "http:"].includes(u.protocol) ? String(v).slice(0, 600) : ""; } catch { return ""; } };
 export function clean(d = {}) {

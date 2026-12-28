@@ -1,0 +1,28 @@
+# The whole site on one server, for example a Hostinger VPS with Docker.
+# In Hostinger: VPS > Manage > Docker Manager > Compose. Set DOMAIN, ADMIN_EMAIL and ADMIN_PASSWORD as environment variables.
+# DOMAIN is your own domain (pointed at the server) or the free name Hostinger gives the VPS, like srv123456.hstgr.cloud
+services:
+  app:
+    build: https://github.com/Harsh25796/F9Art-.git#main
+    restart: unless-stopped
+    volumes: ["data:/data"]
+    environment:
+      SITE_URL: https://${DOMAIN:?set DOMAIN}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?set ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD, 12 characters or more}
+      BEHIND_PROXY: "1"
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      APPLE_CLIENT_ID: ${APPLE_CLIENT_ID:-}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
+  web: # gets and renews the HTTPS certificate by itself
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [app]
+    ports: ["80:80", "443:443"]
+    command: caddy reverse-proxy --from ${DOMAIN} --to app:8080
+    volumes: ["caddy:/data"]
+volumes:
+  data:
+  caddy:

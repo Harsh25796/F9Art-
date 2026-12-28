@@ -1,6 +1,6 @@
 // The invitation website a guest opens. Data comes from /i/<code> (server) or from the link itself.
 import { THEMES, EMBLEMS, groom, bride, boat, swing } from "./invite-art.js";
-import { DEFAULTS, clean, unpack } from "./invite-data.js";
+import { starter, clean, unpack } from "./invite-data.js";
 const app = document.getElementById("app"), still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const E = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const q = new URLSearchParams(location.search), h = new URLSearchParams(location.hash.slice(1));
@@ -11,7 +11,7 @@ let sound = null, gen = 0; // gen stops old timers when the maker redraws the pr
 async function load() {
   if (slug) { const r = await fetch(`/api/invites/public/${slug}`); if (!r.ok) throw 0; return clean((await r.json()).data); }
   if (h.get("d")) return unpack(h.get("d"));
-  return clean({ ...DEFAULTS, theme: q.get("theme") || h.get("theme") || "mahal" });
+  const k = q.get("theme") in THEMES ? q.get("theme") : "mahal"; return clean(starter(k, THEMES[k]));
 }
 function render(d) {
   const mine = ++gen, live = () => mine === gen;
@@ -19,26 +19,26 @@ function render(d) {
   for (const [k, v] of Object.entries(t.c)) r.setProperty(`--${k}`, v);
   r.setProperty("--font", `"${t.font}"`);
   const pic = (p, i, cls) => p.photo ? `<img class="who pic ${cls}" alt="" src="${E(p.photo)}">` : (i ? bride : groom)({ ...t.couple[i], ...Object.fromEntries(Object.entries(p).filter(([, v]) => v !== "")) }).replace('class="who', `class="who ${cls}`);
-  const A = pic(d.a, 0, "a-side"), B = pic(d.b, 1, "b-side"), one = (s) => [...(s.trim() || "?")][0].toUpperCase();
+  const solo = !!t.solo, A = solo ? (d.a.photo ? `<img class="who pic solo" alt="" src="${E(d.a.photo)}">` : t.centre) : pic(d.a, 0, "a-side"), B = solo ? "" : pic(d.b, 1, "b-side"), one = (s) => [...(s.trim() || "?")][0].toUpperCase();
   const when = d.date ? new Date(d.date) : null, ok = when && !isNaN(when);
   const day = ok ? when.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : "", time = ok ? when.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }) : "";
   const map = d.map || (d.venue ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${d.venue} ${d.address}`)}` : "");
-  const names = `${E(d.a.name)} &amp; ${E(d.b.name)}`, mode = { boat: "boat-in", swing: "swing-in" }[t.enter] || "walk";
-  document.title = `${d.a.name} & ${d.b.name}: you're invited`;
-  app.innerHTML = `<div class="scene ${["mahal", "jheel"].includes(d.theme) ? "" : "slide"}"><div class="back">${t.back()}</div>
+  const plainNames = [d.a.name, d.b.name].filter(Boolean).join(" & "), names = E(plainNames), mode = { boat: "boat-in", swing: "swing-in", solo: "solo-in" }[t.enter] || "walk";
+  document.title = `${plainNames}: you're invited`;
+  app.innerHTML = `<div class="scene ${["mahal", "jheel", "girja", "kovil", "griha"].includes(d.theme) ? "" : "slide"}"><div class="back">${t.back()}</div>
     <div class="pair ${mode}">${mode === "swing-in" ? swing : ""}${A}${B}${mode === "boat-in" ? boat : ""}</div>
     <div class="title"><div><p class="names">${names}</p>${day ? `<p>${E(day)}</p>` : ""}</div></div><p class="cue"><a href="#card">Scroll to read</a></p>
     <div class="half l">${t.half(0)}</div><div class="half r">${t.half(1)}</div>
     <div class="welcome"><div class="plaque">${EMBLEMS[d.emblem] || ""}<p class="bless">${E(d.bless)}</p><h1>${guest ? `Welcome, ${E(guest)}` : "You are invited"}</h1><p>to the ${E(d.event)} of ${names}</p><p>&nbsp;</p></div>
-    <button class="seal" aria-label="Open the invitation"><b>${E(one(d.a.name))}${E(one(d.b.name))}</b></button><p class="hint">Tap the seal to open</p></div></div>
+    <button class="seal" aria-label="Open the invitation"><b>${E(one(d.a.name))}${d.b.name ? E(one(d.b.name)) : ""}</b></button><p class="hint">Tap the seal to open</p></div></div>
   <section class="card" id="card"><div class="in">${guest ? `<h2>Dear ${E(guest)},</h2><br>` : ""}<p><em>${E(d.intro)}</em></p></div>
-    <div class="in"><p class="names">${E(d.a.name)}</p><p>${E(d.a.parents)}</p><p class="amp">&amp;</p><p class="names" style="margin-top:.4rem">${E(d.b.name)}</p><p>${E(d.b.parents)}</p></div>
+    <div class="in"><p class="names">${E(d.a.name)}</p><p>${E(d.a.parents)}</p>${d.b.name ? `<p class="amp">&amp;</p><p class="names" style="margin-top:.4rem">${E(d.b.name)}</p><p>${E(d.b.parents)}</p>` : ""}</div>
     ${ok ? `<div class="in when"><p>${E(day)}</p><p>${E(time)}</p></div>` : ""}</section>
   ${ok && when > Date.now() ? '<section class="count"><h2>Counting down</h2><ul id="count"></ul></section>' : ""}
-  ${d.story.length ? `<section class="story"><h2>Our story</h2>${d.story.map((s) => `<article class="in">${s.photo ? `<div class="photo"><img src="${E(s.photo)}" alt="" loading="lazy"></div>` : `<div class="duo" aria-hidden="true">${A}${B}</div>`}<h3>${E(s.t)}</h3><p>${E(s.x)}</p></article>`).join("")}</section>` : ""}
+  ${d.story.length ? `<section class="story"><h2>${solo || t.kind !== "Wedding" ? "Good to know" : "Our story"}</h2>${d.story.map((s) => `<article class="in">${s.photo ? `<div class="photo"><img src="${E(s.photo)}" alt="" loading="lazy"></div>` : `<div class="duo" aria-hidden="true">${A}${B}</div>`}<h3>${E(s.t)}</h3><p>${E(s.x)}</p></article>`).join("")}</section>` : ""}
   ${d.schedule.length ? `<section class="day"><h2>The celebrations</h2><ol>${d.schedule.map((s) => `<li class="in"><time>${E(s.time)}</time><h3>${E(s.t)}</h3><p>${E(s.x)}</p></li>`).join("")}</ol></section>` : ""}
-  ${d.venue ? `<section class="venue in"><h2>${E(d.venue)}</h2><p>${E(d.address)}</p>${map ? `<a class="btn" target="_blank" rel="noopener" href="${E(map)}">Open in Maps</a>` : ""}</section>` : ""}
-  ${slug || d.rsvp ? `<section class="reply"><h2>Will you join us?</h2><form id="rsvp"><label>Your name<input name="name" required maxlength="60" value="${E(guest)}"></label><label>Coming?<select name="coming"><option value="yes">Yes, we'll be there</option><option value="no">Sorry, can't make it</option></select></label><label>How many people?<input name="count" type="number" min="1" max="50" value="2"></label><label>Message for the couple<input name="msg" maxlength="300"></label><button class="btn">Send reply</button><p role="status"></p></form></section>` : ""}
+  ${d.venue ? `<section class="venue in"><h2>${E(d.venue)}</h2><p>${E(d.address)}</p>${map ? `<a class="btn" target="_blank" rel="noopener" href="${E(map)}">Open in Maps</a>` : ""}${ok ? ` <button class="btn" id="cal">Add to calendar</button>` : ""}</section>` : ""}
+  ${slug || d.rsvp ? `<section class="reply"><h2>Will you join us?</h2><form id="rsvp"><label>Your name<input name="name" required maxlength="60" value="${E(guest)}"></label><label>Coming?<select name="coming"><option value="yes">Yes, we'll be there</option><option value="no">Sorry, can't make it</option></select></label><label>How many people?<input name="count" type="number" min="1" max="50" value="2"></label><label>Message<input name="msg" maxlength="300"></label><button class="btn">Send reply</button><p role="status"></p></form></section>` : ""}
   <section class="end"><p>${E(d.note)}</p><p class="names" style="margin-top:1rem">${names}</p><small>Invitation by <a href="https://f9art-portfolio.onrender.com/">F9Art</a></small></section>
   <div class="path" aria-hidden="true">${A}${B}</div><canvas id="fall" aria-hidden="true"></canvas><button class="sound" aria-pressed="false">Music on</button>`;
   document.body.classList.add("shut");
@@ -49,12 +49,18 @@ function render(d) {
   app.querySelectorAll(".in").forEach((x) => io.observe(x));
   const path = app.querySelector(".path"), [pa, pb] = path.children, walk = () => { if (!live()) return removeEventListener("scroll", walk); // the couple walk towards each other as you scroll
     const p = Math.min(1, scrollY / Math.max(1, document.documentElement.scrollHeight - innerHeight)), w = path.clientWidth, s = 27, x = p * (w / 2 - s);
-    pa.style.left = `${x}px`; pb.style.right = `${x}px`; pa.style.rotate = pb.style.rotate = still || p > .995 ? "0deg" : `${Math.sin(scrollY / 16) * 5}deg`;
+    pa.style.left = `${x}px`; if (pb) pb.style.right = `${x}px`; else pa.style.left = `${p * (w - s * 2)}px`; const tilt = still || p > .995 ? "0deg" : `${Math.sin(scrollY / 16) * 5}deg`; pa.style.rotate = tilt; if (pb) pb.style.rotate = tilt;
     path.classList.toggle("on", scrollY > innerHeight * .5);
   };
   addEventListener("scroll", walk, { passive: true }); walk();
   const count = document.getElementById("count");
   if (count) { const tick = () => { if (!live()) return clearInterval(timer); let s = Math.max(0, (when - Date.now()) / 1000 | 0); count.innerHTML = [["days", 86400], ["hours", 3600], ["mins", 60], ["secs", 1]].map(([n, k]) => { const v = s / k | 0; s -= v * k; return `<li><b>${v}</b>${n}</li>`; }).join(""); }; const timer = setInterval(tick, 1000); tick(); }
+  const cal = document.getElementById("cal");
+  if (cal) cal.onclick = () => { // a calendar file works with Google, Apple and Outlook calendars
+    const z = (x) => x.toISOString().replace(/[-:]|\.\d{3}/g, ""), esc = (x) => String(x).replace(/[\\;,]/g, "\\$&").replace(/\r?\n/g, "\\n");
+    const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//F9Art//Invitation//EN", "BEGIN:VEVENT", `UID:${z(when)}-${Math.random().toString(36).slice(2)}@f9art`, `DTSTAMP:${z(new Date())}`, `DTSTART:${z(when)}`, `DTEND:${z(new Date(+when + 4 * 36e5))}`, `SUMMARY:${esc(`${plainNames}: ${d.event}`)}`, `LOCATION:${esc(`${d.venue}, ${d.address}`)}`, "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([ics], { type: "text/calendar" })), download: "invitation.ics" }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  };
   const form = document.getElementById("rsvp");
   if (form) form.onsubmit = async (e) => {
     e.preventDefault(); const f = Object.fromEntries(new FormData(form)), say = form.querySelector("[role=status]");

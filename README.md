@@ -32,3 +32,10 @@ Then open http://localhost:8000.
 - After changing `portal/src`: `cd portal && npm install && npm run build`.
 - Tests: `pip install pytest && python3 -m pytest app/test_app.py`.
 - Invitation maker without the server: `/make-invite.html`. Themes are in `js/invite-art.js`.
+
+## Hosting the full site on a Hostinger VPS
+
+1. Buy a VPS (KVM 1 is enough) and choose the Docker template.
+2. In hPanel open VPS > Manage > Docker Manager > Compose, and paste `docker-compose.yml`.
+3. Set `DOMAIN` (your domain, or the free `srv….hstgr.cloud` name), `ADMIN_EMAIL` and `ADMIN_PASSWORD`, then deploy.
+4. Open `https://DOMAIN/admin`. Videos, clients and payments are kept in the `data` volume; back it up.

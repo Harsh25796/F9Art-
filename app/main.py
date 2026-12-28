@@ -174,6 +174,8 @@ def limit(key, n, secs):
 def ip(req):
     if env("RENDER") and req.headers.get("cf-connecting-ip"):  # set by Render's edge, not by the visitor
         return req.headers["cf-connecting-ip"]
+    if env("BEHIND_PROXY") and req.headers.get("x-forwarded-for"):  # our own Caddy adds the last address
+        return req.headers["x-forwarded-for"].split(",")[-1].strip()
     return req.client.host if req.client else "?"
 
 
@@ -969,7 +971,7 @@ def invite_page(slug: str):
     try:
         with db() as c:
             d = json.loads(live_invite(c, slug)["data"])
-        t = html.escape(f"{(d.get('a') or {}).get('name', '')} & {(d.get('b') or {}).get('name', '')}: you're invited")
+        t = html.escape(" & ".join(str(n)[:40] for n in ((d.get("a") or {}).get("name"), (d.get("b") or {}).get("name")) if n) + ": you're invited")
         page = page.replace("You're invited", t)  # so the WhatsApp preview shows the couple's names
     except HTTPException:
         return HTMLResponse(page, 404)
@@ -1003,4 +1005,6 @@ def page(name: str):
         for base in (PAGES, ROOT):
             if (base / name).is_file():
                 return FileResponse(base / name, headers={"Cache-Control": "no-cache"})
-    raise HTTPException(404, "Not found")
+    if name.startswith("api/"):
+        raise HTTPException(404, "Not found")
+    return FileResponse(PAGES / "404.html", 404)
