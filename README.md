@@ -50,3 +50,13 @@ Then open http://localhost:8000.
 - Limits: the server sleeps after 15 quiet minutes and takes about a minute to wake. Videos must be Google Drive links.
 
 Premium invitation themes (satin, velvet, stepwell, auto ride, pop-up book) are drawn in `js/invite-rich.js`.
+
+## Invitations: selling and sending
+
+- Themes: `js/invite-art.js` (classic), `js/invite-rich.js` and `js/invite-more.js` (premium, 3D pop-ups, envelopes). The gallery list and price tier of each theme are in `INVITES` in `tools/build.py`.
+- Set prices in Admin, Settings. A client's draft stays private until its payment is marked as paid, or you unlock it in Admin, Invitations.
+- Make an MP4 of any unlocked invitation: `python3 tools/make_video.py "<link>" name.mp4`.
+
+## Blog
+
+Each post is one file in `data/blog/`: a line of details (title, description, date, category), then the text. Its picture is `img/blog/<same name>.jpg`. Run `python3 tools/build.py` to rebuild.

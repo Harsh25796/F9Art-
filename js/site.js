@@ -38,6 +38,9 @@
     document.querySelectorAll(".stack video").forEach((v) => io.observe(v));
   }
 
+  // Blog messages can be copied in one tap.
+  document.querySelectorAll(".text blockquote").forEach((q) => { const b = Object.assign(document.createElement("button"), { type: "button", className: "copy", textContent: "Copy" }), words = q.innerText; b.onclick = async () => { try { await navigator.clipboard.writeText(words); b.textContent = "Copied"; setTimeout(() => { b.textContent = "Copy"; }, 1500); } catch { b.textContent = "Select the text to copy it"; } }; q.append(b); });
+
   // Enquiry forms: the pop-up on every page and the one on the contact page.
   const enq = document.getElementById("enquire"), want = new URLSearchParams(location.search).get("service");
   const choose = (f, v) => { if (v && [...f.elements.service.options].some((o) => o.value === v)) f.elements.service.value = v; };

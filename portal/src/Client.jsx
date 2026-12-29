@@ -6,9 +6,9 @@ export function Shell({ tabs, tab, setTab, out, children }) {
     <nav className="tabs" aria-label="Account">{Object.entries(tabs).map(([k, n]) => <button key={k} aria-current={tab === k ? "page" : undefined} onClick={() => setTab(k)}>{n}</button>)}</nav><main className="portal">{children}</main></>;
 }
 export function Client({ cfg, me, setMe, out }) {
-  const [tab, setTab] = useState("projects"), [open, setOpen] = useState(null);
+  const [tab, setTab] = useState(new URLSearchParams(location.search).get("tab") === "invites" ? "invites" : "projects"), [open, setOpen] = useState(null);
   return <Shell tabs={{ projects: "Projects", invites: "Invitations", account: "Account" }} tab={tab} setTab={(t) => { setTab(t); setOpen(null); }} out={out}>
-    {tab === "projects" && (open ? <Project id={open} cfg={cfg} back={() => setOpen(null)} /> : <List cfg={cfg} me={me} go={setOpen} />)}{tab === "invites" && <Invites />}{tab === "account" && <Account me={me} setMe={setMe} />}</Shell>;
+    {tab === "projects" && (open ? <Project id={open} cfg={cfg} back={() => setOpen(null)} /> : <List cfg={cfg} me={me} go={setOpen} />)}{tab === "invites" && <Invites cfg={cfg} />}{tab === "account" && <Account me={me} setMe={setMe} />}</Shell>;
 }
 function List({ cfg, me, go }) {
   const [list, , err] = useLoad("projects");

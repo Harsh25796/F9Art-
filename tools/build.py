@@ -14,6 +14,17 @@ CATS=[ # slug, name, nav label, headline, intro
  ('travel','Travel','Travel','Travel reels from Goa to Spiti','Place-to-place films with pace, colour and sound.'),
  ('healthcare','Healthcare','Healthcare','Videos for hospitals and doctors','I currently work at the Apex Hospitals corporate office. Ask me for healthcare samples and I will share what I can.'),
 ]
+# Invitation themes: group, price tier, [key, name, what happens]. Tiers set the price in the admin page.
+INVITES=[
+ ('Premium weddings','premium',[('resham','Resham','Untie the ribbon and the satin parts onto a lake at dusk'),('jharokha','Jharokha','Carved wooden shutters swing open onto a palace garden'),('mor','Mor Bagh','A fan of peacock feathers parts over a moonlit lake'),('samandar','Samandar','A letter from the sea rolls up to show a beach mandap'),('sheesh','Sheesh Mahal','A wall of mirrors turns to show a hall of lights'),('makhmal','Makhmal','Break the gold seal, then scratch the card to find the date'),('baori','Baori','Light one lamp and the whole stepwell glows'),('safar','Shaadi Ki Sawari','Ride a flower-covered auto past every event'),('kitaab','Kahani','A storybook that stands up in 3D')]),
+ ('Wedding functions','pop',[('haldi','Haldi Rang','Marigolds and brass pots stand up in 3D'),('mehendi','Mehendi Baagh','Henna hands, lanterns and a green pavilion'),('sagai','Angoothi','A giant ring for a Sagai, Roka or engagement'),('daawat','Shaandaar Shaam','Chandelier and stage for the reception'),('sangeet','Sangeet Raat','Dhol, spotlights and a dance floor')]),
+ ('3D pop-up cards for every occasion','pop',[('mela','Birthday Mela','A circus tent, a rainbow and a cake'),('taare','Nanhe Taare','Moon and hot-air balloons for a naming day or baby shower'),('aangan','Mangal Pravesh','A house, toran and kalash for a Griha Pravesh'),('dukaan','Shubh Aarambh','A shop front and lamp for a grand opening'),('saalgirah','Saalgirah','A rose heart and candles for an anniversary'),('deepawali','Deep Utsav','Diyas, kandils and fireworks for Diwali')]),
+ ('3D envelopes','pop',[('lifafa','Rajwada Lifafa','A maroon and gold envelope guests can turn and open'),('sitara','Sitara Lifafa','A midnight blue envelope under the stars'),('gubbara','Gubbara Lifafa','A bright birthday envelope with balloons'),('nyota','Nyota Lifafa','A clean envelope for openings and company events')]),
+ ('Classic weddings','classic',[('mahal','Rang Mahal','Palace doors open onto a courtyard'),('genda','Genda Phool','A curtain of marigolds and a haldi mandap'),('jheel','Jheel Mahal','The couple arrives by boat at dusk'),('marusthal','Taaron Ki Raat','Desert dunes, a tent and sky lanterns'),('bagh','Bargad Bagh','A flower swing on a banyan tree'),('kamal','Kamal Sarovar','Lotus petals over a morning pond'),('girja','White Chapel','A church wedding under stained glass'),('nikah','Noor Mahal','A Nikah with carved lattice and a crescent moon'),('anand','Phulkari Khet','An Anand Karaj in a mustard field'),('kovil','Kovil','A Muhurtham with a temple tower and brass lamps')]),
+ ('Classic celebrations','classic',[('janamdin','Balloon Bash','A birthday with bunting and cake'),('palna','Chanda Mama','A baby shower or naming ceremony'),('griha','Naya Ghar','A Griha Pravesh with toran and rangoli')]),
+]
+TIERS={'classic':'Classic','pop':'3D card or envelope','premium':'Premium'}
+TIER={k:t if k!='sangeet' else 'classic' for _,t,ts in INVITES for k,*_ in ts}
 PREV={'weddings':['invite-1','invite-2','invite-3','invite-5','caricature-1','caricature-2','sangeet'],'events':['decor','jungle','sangeet','tribe','blue'],
  'sports':['games','cycle','chess','goa'],'social-media':['jewel','reel64','stay','burger','elleys','blue'],'motion-graphics':['logo64','logosoul','burger'],
  'real-estate':['estate-1','estate-2','estate-3'],'music':['band'],'travel':['goa'],'healthcare':[]}
@@ -35,7 +46,7 @@ def render(items,src,out,base,portal=False,app=''):
         here=' class="here"' if cur in {f'{c[0]}.html' for c in CATS} else ''
         return f'''<header class="top"><a class="logo" href="index.html" aria-label="F9Art home"><img src="img/logo.png" alt="" width="40" height="40">F9Art</a>
     <button class="menu" aria-expanded="false" aria-controls="nav">Menu</button>
-    <nav id="nav" aria-label="Main">{a('index.html','Home')}<details class="drop"><summary{here}>Work</summary><div>{links}</div></details>{a('invitations.html','Invitations')}{a('about.html','About')}<a href="blog/index.html">Blog</a>{a('contact.html','Contact')}{login}</nav></header>'''
+    <nav id="nav" aria-label="Main">{a('index.html','Home')}<details class="drop"><summary{here}>Work</summary><div>{links}</div></details>{a('invitations.html','Invitations')}{a('about.html','About')}{a('blog/index.html','Blog')}{a('contact.html','Contact')}{login}</nav></header>'''
     opts=''.join(f'<option value="{s}">{n}</option>' for s,n,_,_,_ in CATS)+'<option value="invitations">Invitation website</option><option value="other">Something else</option>'
     from urllib.parse import quote
     def order(what,service,label='Enquire now'):
@@ -47,16 +58,16 @@ def render(items,src,out,base,portal=False,app=''):
     <p class="row"><button class="btn" value="wa">Send on WhatsApp</button><button class="btn ghost" value="mail">Send by email</button></p><p role="status"></p></form></dialog>
     <dialog id="player"><form method="dialog"><button>Close</button></form><p></p><div class="frame"></div></dialog>'''
     meta=f'<meta name="f9-app" content="{E(app)}">' if app else ''
-    def page(file,ttl,desc,body,scripts='',head=''):
-        ttl,desc=E(ttl),E(desc)
+    def page(file,ttl,desc,body,scripts='',head='',img='img/og.jpg',kind='website'):
+        ttl,desc=E(ttl),E(desc); deep='<base href="../">' if '/' in file else ''; url=BASE+file.removesuffix('index.html')
         (OUT/file).write_text(f'''<!doctype html>
     <html lang="en">
     <head>
-    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta charset="utf-8">{deep}<meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{ttl}</title>
     <meta name="description" content="{desc}">
-    <link rel="canonical" href="{BASE}{'' if file=='index.html' else file}">
-    <meta property="og:title" content="{ttl}"><meta property="og:description" content="{desc}"><meta property="og:image" content="{BASE}img/og.jpg">
+    <link rel="canonical" href="{url}">
+    <meta property="og:title" content="{ttl}"><meta property="og:description" content="{desc}"><meta property="og:image" content="{BASE}{img}"><meta property="og:type" content="{kind}"><meta property="og:url" content="{url}"><meta name="twitter:card" content="summary_large_image">
     <meta name="theme-color" content="#070a2a">{meta}
     <link rel="icon" href="img/favicon.png">
     <link rel="stylesheet" href="css/site.css">{head}
@@ -81,12 +92,41 @@ def render(items,src,out,base,portal=False,app=''):
         if w: grid=f'<section class="band"><h2>{len(w)} videos</h2><p>Tap any one to play it.</p><ul class="grid">{"".join(card(x) for x in w)}</ul></section>'
         else: grid='<section class="band"><h2>Samples on request</h2><p>Doctor interviews, hospital films and awareness reels: tell me what you need.</p></section>'
         page(f'{s}.html',f'{name} video editing in Jaipur | F9Art',f'{head}. {intro}',hero+grid)
+    # blog posts live in data/blog: one line of details, then the text
+    posts=[]
+    for f in sorted((SRC/'data/blog').glob('*.html')):
+        top,text=f.read_text().split('\n',1); posts.append(json.loads(top)|{'slug':f.stem,'text':text,'min':max(2,round(len(re.sub('<[^>]+>',' ',text).split())/190))})
+    lead=['wedding-invitation-website-guide','whatsapp-wedding-invitation-message','cartoon-wedding-invitation-from-photo','video-editing-cost-india']
+    posts.sort(key=lambda p:(lead.index(p['slug']) if p['slug'] in lead else 9,p['date']!='2026-12-29',p['slug']))
+    pcard=lambda p:f'<li><a class="post" href="blog/{p["slug"]}.html"><img src="img/blog/{p["slug"]}.jpg" alt="" width="1280" height="720" loading="lazy"><h3>{E(p["title"])}</h3></a><p>{p["min"]} min read</p></li>'
     # home
     shelves=''.join(f'<section class="shelf"><header><h2>{name}</h2><a href="{s}.html">See all {len(works[s])}</a></header><ul>{"".join(card(x) for x in works[s][:14])}</ul></section>' for s,name,_,_,_ in CATS if works[s])
     ring=json.dumps([{'name':name,'href':f'{s}.html','video':f'media/works/{prev(s)[0]}.mp4','poster':poster(s)} for s,name,_,_,_ in CATS if prev(s)])
     total=sum(map(len,works.values()))
     steps=[('Share the brief','Send your footage or photos with a few lines on what you want. Links and WhatsApp are fine.'),('Get a quote','You get a clear price and a delivery date within 24 hours.'),('See the first edit','Watch it and tell me what to change.'),('Get the final files','Exported in every size you need, ready to post.')]
-    faqs=[('How long does an edit take?','Reels and short promos are usually ready in 1 to 3 days. Longer videos depend on the size. You get a date with your quote.'),('What do you need from me?','Your raw footage or photos, a short brief and any references you like. A logo and brand colours help if you have them.'),('How many changes can I ask for?','Two rounds of changes are included. More are possible and quoted fairly.'),('How does an invitation website work?','You choose a theme and send your details. You get a link that greets each guest by name, with your events, the map and a way to reply.'),('Do you work with clients outside India?','Yes. Files move over a shared link and we talk on WhatsApp, email or a video call.')]
+    faqs=[('How long does an edit take?','Reels and short promos are usually ready in 1 to 3 days. Longer videos depend on the size. You get a date with your quote.'),
+     ('How is the price decided?','By the amount of footage, the final length, the graphics it needs, the deadline and the number of versions. Send a few lines about your project and you get a clear price within 24 hours.'),
+     ('What do you need from me?','Your raw footage or photos, a short brief and any references you like. A logo and brand colours help if you have them.'),
+     ('How do I send large video files?','Put them in a Google Drive folder and share the link. Please don\'t send raw footage as normal WhatsApp videos, because WhatsApp reduces the quality.'),
+     ('How many changes can I ask for?','Two rounds of changes are included. More are possible and quoted fairly.'),
+     ('How do I follow my project?','You can have a client login. It shows the stage your project is at, lets you watch each edit, leave notes at an exact second and approve it.'),
+     ('How do I pay?','You get a payment request in your client account and pay by UPI. It shows what is paid and what is left.'),
+     ('Which sizes will I get?','The ones you need: 9:16 for reels and status, 1:1 or 4:5 for the feed and 16:9 for YouTube and TV screens.'),
+     ('Can you add music and voiceover?','Yes. For business videos, use music that is licensed for ads. Tell me where the video will be used and I will suggest what is safe.'),
+     ('Can I edit an old video again?','Yes, if you have the original clips. If only the finished video is left, small changes such as trimming, new text or a new size are still possible.'),
+     ('How does an invitation website work?','You choose a theme and send your details. You get a link that greets each guest by name, with your events, the map and a way to reply.'),
+     ('Do you work with clients outside India?','Yes. Files move over a shared link and we talk on WhatsApp, email or a video call.')]
+    ifaqs=[('Can I try a theme with our own names?','Yes, for free. Choose "Try your names" under any theme, change anything you like and see it straight away. The preview carries a line of text across it until you order.'),
+     ('When do I get the link for guests?','As soon as your payment is confirmed. Until then your draft stays in your account and only you can see it.'),
+     ('Can I change something after I have sent it?','Yes. Open it from your account and edit the time, venue, functions or notes. Guests see the new version on the same link. Names are fixed after payment, so message us if you spot a spelling mistake.'),
+     ('Can I get it as a video too?','Yes. The 3D envelopes save as a video from your own phone or laptop. For the other themes we make an MP4 for you, ready for WhatsApp status and reels.'),
+     ('Can you put our cartoon on the card?','Yes. Send clear full-length photos and we turn them into a paper cut-out, or upload a cartoon you already have. It works on most wedding, function and pop-up themes.'),
+     ('Will guests need an app?','No. The link opens in the browser of any recent Android phone or iPhone.'),
+     ('Can each guest see their own name?','Yes. Type your guest list once and you get a separate WhatsApp message and link for every name.'),
+     ('Do you make themes for haldi, mehendi and other functions?','Yes. There are separate designs for haldi, mehendi, sangeet, engagement and reception, and for birthdays, baby showers, Griha Pravesh, shop openings, anniversaries and Diwali.'),
+     ('Can you design something that is not here?','Yes. Tell us the venue, the colours and the feeling you want, and share anything you like. We quote for a custom theme separately.')]
+    ask=lambda qs:''.join(f'<details><summary>{E(q)}</summary><p>{E(x)}</p></details>' for q,x in qs)
+    qld=lambda qs:{'@context':'https://schema.org','@type':'FAQPage','mainEntity':[{'@type':'Question','name':q,'acceptedAnswer':{'@type':'Answer','text':x}} for q,x in qs]}
     biz={'@context':'https://schema.org','@type':'ProfessionalService','name':'F9Art','founder':{'@type':'Person','name':'Mohit Sharma'},'description':'Video editing, motion graphics, VFX and invitation websites.','url':BASE,'image':BASE+'img/og.jpg','telephone':'+'+WA,'email':MAIL,'address':{'@type':'PostalAddress','addressLocality':'Jaipur','addressRegion':'Rajasthan','postalCode':'302019','addressCountry':'IN'},'sameAs':['https://www.behance.net/mohitsharma111','https://www.linkedin.com/in/mohit-sharma-792207189']}
     ld=lambda d:'\n    <script type="application/ld+json">'+json.dumps(d,ensure_ascii=False).replace('<','\\u003c')+'</script>'
     page('index.html','F9Art | Video editing, motion graphics and wedding invitations in Jaipur',
@@ -98,29 +138,26 @@ def render(items,src,out,base,portal=False,app=''):
     <section class="facts"><p><b>6+</b> years editing</p><p><b>25 days</b> at the National Games, Goa 2023</p><p><b>{total}</b> videos to watch</p></section>
     <div id="shelves">{shelves}</div>
     <section class="promo"><div><h2>Your invitation, as a website</h2><p>Weddings, sangeet nights, birthdays and new homes. It greets every guest by name.</p><a class="btn" href="invitations.html">See all the themes</a></div></section>
+    <section class="band"><h2>From the blog</h2><ul class="posts">{''.join(pcard(x) for x in posts[:3])}</ul><p class="row"><a class="btn ghost" href="blog/index.html">Read all {len(posts)} guides</a></p></section>
     <section class="band"><h2>How it works</h2><ol class="steps">{''.join(f'<li><h3>{t}</h3><p>{x}</p></li>' for t,x in steps)}</ol></section>
-    <section class="band faq" id="faq"><h2>Questions people ask</h2>{''.join(f'<details><summary>{q}</summary><p>{x}</p></details>' for q,x in faqs)}<p class="row"><a class="btn" href="contact.html">Ask something else</a></p></section>
-    <script type="application/json" id="ringData">{ring}</script>''','\n<script type="module" src="js/ring.js"></script>',ld(biz)+ld({'@context':'https://schema.org','@type':'FAQPage','mainEntity':[{'@type':'Question','name':q,'acceptedAnswer':{'@type':'Answer','text':x}} for q,x in faqs]}))
+    <section class="band faq" id="faq"><h2>Questions people ask</h2>{ask(faqs)}<p class="row"><a class="btn" href="contact.html">Ask something else</a></p></section>
+    <script type="application/json" id="ringData">{ring}</script>''','\n<script type="module" src="js/ring.js"></script>',ld(biz)+ld(qld(faqs)))
     # invitations
     inv=[n for n in ['invite-1','invite-2','invite-3','invite-5','caricature-1','caricature-2'] if have(n)]
     wed=[x for x in works['weddings']]
-    themes=[('Premium weddings',[('resham','Resham','Untie the ribbon and the satin parts onto a lake at dusk'),('makhmal','Makhmal','Break the gold seal, then scratch the card to find the date'),('baori','Baori','Light one lamp and the whole stepwell glows'),('safar','Shaadi Ki Sawari','Ride a flower-covered auto past every event'),('kitaab','Kahani','A storybook that stands up in 3D')]),
-     ('Weddings',[('mahal','Rang Mahal','Palace doors open onto a courtyard'),('genda','Genda Phool','A curtain of marigolds and a haldi mandap'),('jheel','Jheel Mahal','The couple arrives by boat at dusk'),('marusthal','Taaron Ki Raat','Desert dunes, a tent and sky lanterns'),('bagh','Bargad Bagh','A flower swing on a banyan tree'),('kamal','Kamal Sarovar','Lotus petals over a morning pond'),('girja','White Chapel','A church wedding under stained glass'),('nikah','Noor Mahal','A Nikah with carved lattice and a crescent moon'),('anand','Phulkari Khet','An Anand Karaj in a mustard field'),('kovil','Kovil','A Muhurtham with a temple tower and brass lamps')]),
-     ('Wedding events',[('sangeet','Sangeet Raat','Dhol, spotlights and a dance floor')]),
-     ('Birthdays, babies and new homes',[('janamdin','Balloon Bash','A birthday with bunting and cake'),('palna','Chanda Mama','A baby shower or naming ceremony'),('griha','Naya Ghar','A Griha Pravesh with toran and rangoli')])]
-    tile=lambda k,n,d:f'<li><a href="invite.html?theme={k}" target="_blank"><img src="img/invites/{k}.jpg" alt="{n} invitation theme" width="390" height="780" loading="lazy"><b>{n}</b></a><p>{d}</p>{order(n+" invitation","invitations")}</li>'
-    page('invitations.html','Interactive invitation websites for weddings and birthdays | F9Art','Invitation websites that greet each guest by name, with your events, map and replies. Themes for weddings, sangeet, birthdays, naming ceremonies and Griha Pravesh.',
+    tile=lambda k,n,d:f'<li><a href="invite.html?theme={k}" target="_blank"><img src="img/invites/{k}.jpg" alt="{n} invitation theme" width="390" height="780" loading="lazy"><b>{n}</b></a><p>{d}. <a class="try" href="make-invite.html?theme={k}">Try your names</a></p>{order(n+" invitation","invitations")}</li>'
+    page('invitations.html','Wedding invitation websites, 3D cards and haldi, mehendi themes | F9Art','Invitation websites that greet each guest by name, with your events, map and replies. 37 themes for weddings, haldi, mehendi, sangeet, birthdays, Griha Pravesh and shop openings.',
     f'''<section class="band"><h1>An invitation your guests can open</h1><p>Send one link. It greets each guest by name, opens with a scene made for the occasion, then shows the events, the map and a way to reply. Tap any theme to try it.</p>
-    {''.join(f'<h2 class="group">{g}</h2><ul class="themes-list">'+''.join(tile(*t) for t in ts)+'</ul>' for g,ts in themes)}</section>
+    {''.join(f'<h2 class="group">{g}</h2><ul class="themes-list">'+''.join(tile(*t) for t in ts)+'</ul>' for g,_,ts in INVITES)}</section>
+    <section class="band"><h2>How to order</h2><ol class="steps"><li><h3>Try it with your names</h3><p>Open a theme, type your details and see your invitation at once. Trying is free.</p></li><li><h3>Save it to your account</h3><p>Come back and edit it whenever you like. Only you can see the draft.</p></li><li><h3>Pay to unlock</h3><p>The preview text goes away and you get the link.</p></li><li><h3>Send it to every guest</h3><p>Paste your guest list and get a WhatsApp message with each name.</p></li></ol></section>
     <section class="maker"><div class="maker__view"><canvas id="invite" aria-label="3D wedding invitation preview. Tap to open the envelope, drag to turn it."></canvas><button class="btn" id="openBtn">Open the envelope</button></div>
-    <form class="maker__form" id="inviteForm" onsubmit="return false"><h2>Or a 3D envelope</h2>
-    <fieldset><legend>Theme</legend><div class="themes">
-    <label><input type="radio" name="theme" value="royal" checked><span>Royal Rajwada</span></label><label><input type="radio" name="theme" value="marigold"><span>Marigold mandap</span></label>
-    <label><input type="radio" name="theme" value="midnight"><span>Midnight stars</span></label><label><input type="radio" name="theme" value="ivory"><span>Ivory garden</span></label></div></fieldset>
-    <label>Bride<input name="bride" value="Meera" maxlength="18"></label><label>Groom<input name="groom" value="Aarav" maxlength="18"></label>
-    <label>Date<input name="date" value="12 February 2027" maxlength="24"></label><label>Venue<input name="venue" value="Jaipur" maxlength="30"></label>
-    <a class="btn" id="order" target="_blank" rel="noopener">Order this on WhatsApp</a></form></section>
-    <section class="band"><h2>Invitation videos I have made</h2><ul class="grid">{''.join(card(x) for x in wed)}</ul></section>''','\n<script type="module" src="js/invite.js"></script>')
+    <form class="maker__form" id="inviteForm" onsubmit="return false"><h2>Make a 3D envelope video</h2><p>Choose the occasion, change the words, then save it as a video for WhatsApp.</p>
+    <label>Occasion<select name="kind"><option value="wedding">Wedding</option><option value="engagement">Engagement</option><option value="anniversary">Anniversary</option><option value="birthday">Birthday</option><option value="baby">Baby or naming day</option><option value="home">New home</option><option value="opening">Shop or office opening</option><option value="festival">Diwali</option></select></label>
+    <fieldset><legend>Style</legend><div class="themes"><label><input type="radio" name="theme" value="royal" checked><span>Royal Rajwada</span></label><label><input type="radio" name="theme" value="marigold"><span>Marigold mandap</span></label><label><input type="radio" name="theme" value="midnight"><span>Midnight stars</span></label><label><input type="radio" name="theme" value="ivory"><span>Ivory garden</span></label><label><input type="radio" name="theme" value="blush"><span>Blush hearts</span></label><label><input type="radio" name="theme" value="balloon"><span>Balloon party</span></label><label><input type="radio" name="theme" value="cloud"><span>Sleepy moon</span></label><label><input type="radio" name="theme" value="home"><span>Toran at the door</span></label><label><input type="radio" name="theme" value="opening"><span>Grand opening</span></label><label><input type="radio" name="theme" value="diwali"><span>Diya night</span></label></div></fieldset>
+    <label>Name<input name="one" value="Meera" maxlength="24"></label><label>Second name (optional)<input name="two" value="Aarav" maxlength="24"></label><label>Date<input name="date" value="12 February 2027" maxlength="24"></label><label>Venue<input name="venue" value="Jaipur" maxlength="30"></label>
+    <p class="row"><button type="button" class="btn" id="saveVideo">Save a sample video</button><a class="btn wa" id="order" target="_blank" rel="noopener">Order on WhatsApp</a></p><p role="status" id="videoSay"></p></form></section>
+    <section class="band"><h2>Invitation videos I have made</h2><ul class="grid">{''.join(card(x) for x in wed)}</ul></section>
+    <section class="band faq" id="faq"><h2>Questions about invitations</h2>{ask(ifaqs)}</section>''','\n<script type="module" src="js/invite.js"></script>',ld(qld(ifaqs)))
     page('contact.html','Contact Mohit Sharma | F9Art Jaipur','Send your project details to F9Art on WhatsApp or email.',
     f'''<section class="contact"><div><h1>Tell me about your project</h1><p>Fill this in and it opens WhatsApp or your email with the message written for you.</p>
     <p><a href="tel:+{WA}">+91 96106 00538</a><br><a href="mailto:{MAIL}">{MAIL}</a><br>Jaipur, Rajasthan 302019</p></div>
@@ -135,7 +172,27 @@ def render(items,src,out,base,portal=False,app=''):
     page('privacy.html','Privacy | F9Art','What F9Art keeps when you send an enquiry, open an account or reply to an invitation.',
     f'''<section class="band prose"><h1>Privacy</h1><p>This page explains what we keep and why.</p><h2>Enquiries</h2><p>The enquiry form opens WhatsApp or your email with your message. If the site's account system is on, we also keep a copy so we can reply.</p><h2>Client accounts</h2><p>We keep your name, email or mobile number, your projects, notes and payment records. Passwords are stored in a form we can't read. If you sign in with Google or Apple, we receive your name and email from them.</p><h2>Payments</h2><p>Card payments are handled by Razorpay. We never see or store your card number.</p><h2>Invitations</h2><p>Guest replies are shown to the host and to F9Art. An invitation made as a link holds its details in the link itself, so anyone with the link can read them.</p><h2>Videos</h2><p>Portfolio videos play from Google Drive, which may set its own cookies.</p><h2>Asking us to delete your details</h2><p>Write to <a href="mailto:{MAIL}">{MAIL}</a> and we'll remove them, except payment records we have to keep by law.</p></section>''')
     page('404.html','Page not found | F9Art','This page has moved.','<section class="band"><h1>This page isn\'t here</h1><p>It may have moved. Start again from the home page.</p><p class="row"><a class="btn" href="/index.html">Go to the home page</a><a class="btn ghost" href="/invitations.html">See invitations</a></p></section>')
-    urls=['']+[f'{s}.html' for s,*_ in CATS]+['invitations.html','about.html','contact.html','privacy.html','blog/index.html']+['blog/'+f for f in sorted(os.listdir(SRC/'blog')) if f!='index.html']
+    if not portal:  # the server hands out the same blog files
+        (OUT/'blog').mkdir(exist_ok=True); who={'@type':'Person','name':'Mohit Sharma','url':BASE+'about.html','sameAs':biz['sameAs']}
+        day=lambda d:f"{int(d[8:])} {['January','February','March','April','May','June','July','August','September','October','November','December'][int(d[5:7])-1]} {d[:4]}"
+        top=posts[0]; kinds=['Weddings','Wording','Editing tips','For business']
+        page('blog/index.html','Wedding invitation ideas, wording and video editing guides | F9Art blog','Invitation wording in English and Hindi, wedding invitation ideas, reel editing tips and pricing guides from Mohit Sharma, video editor in Jaipur.',
+        f'''<section class="band bloghead"><h1>Guides for weddings, invitations and video</h1><p>Messages you can copy, ideas you can use and honest answers about editing.</p></section>
+    <section class="leadpost"><a href="blog/{top['slug']}.html"><img src="img/blog/{top['slug']}.jpg" alt="" width="1280" height="720"></a><div><h2><a href="blog/{top['slug']}.html">{E(top['title'])}</a></h2><p>{E(top['desc'])}</p><p class="row"><a class="btn" href="blog/{top['slug']}.html">Read the guide</a></p></div></section>
+    {''.join(f'<section class="band"><h2>{k}</h2><ul class="posts">'+''.join(pcard(p) for p in posts if p['cat']==k and p is not top)+'</ul></section>' for k in kinds)}''','',ld({'@context':'https://schema.org','@type':'Blog','name':'F9Art blog','url':BASE+'blog/','author':who,'blogPost':[{'@type':'BlogPosting','headline':p['title'],'url':f"{BASE}blog/{p['slug']}.html",'datePublished':p['date']} for p in posts]}),f"img/blog/{top['slug']}.jpg")
+        for p in posts:
+            file=f"blog/{p['slug']}.html"; toc=[]
+            def mark(m):
+                k=re.sub('[^a-z0-9]+','-',re.sub('<[^>]+>','',m[1]).lower()).strip('-') or f'part-{len(toc)}'; toc.append((k,m[1])); return f'<h2 id="{k}">{m[1]}</h2>'
+            text=re.sub('<h2>(.*?)</h2>',mark,p['text']); near=sorted((x for x in posts if x is not p),key=lambda x:x['cat']!=p['cat'])[:3]
+            inv=p['cat'] in ('Weddings','Wording')
+            cta=f'<aside class="cta"><h2>{"Make yours in a few minutes" if inv else "Have a video to edit?"}</h2><p>{"Open any theme, type your names and see it on your phone. Trying is free." if inv else "Send a few lines about it. You get a price and a date within 24 hours."}</p>'+('<p class="row"><a class="btn" href="invitations.html">See the themes</a></p>' if inv else order('a video edit','other'))+'</aside>'
+            page(file,p['title']+' | F9Art',p['desc'],
+            f'''<article class="article"><header><p class="crumbs"><a href="blog/index.html">Blog</a> / {p['cat']}</p><h1>{E(p['title'])}</h1><p>By <a href="about.html">Mohit Sharma</a>, video editor in Jaipur. <time datetime="{p['date']}">{day(p['date'])}</time>, {p['min']} min read</p></header>
+    <img class="hero" src="img/blog/{p['slug']}.jpg" alt="{E(p['thumb'])}" width="1280" height="720">
+    <div class="article__in"><nav aria-label="On this page"><b>On this page</b><ul>{''.join(f'<li><a href="{file}#{k}">{t}</a></li>' for k,t in toc)}</ul></nav><div class="text">{text}{cta}</div></div></article>
+    <section class="band"><h2>Read next</h2><ul class="posts">{''.join(pcard(x) for x in near)}</ul></section>''','',ld({'@context':'https://schema.org','@graph':[{'@type':'BlogPosting','headline':p['title'],'description':p['desc'],'datePublished':p['date'],'dateModified':p['date'],'image':f"{BASE}img/blog/{p['slug']}.jpg",'author':who,'publisher':{'@type':'Organization','name':'F9Art','logo':{'@type':'ImageObject','url':BASE+'img/logo.png'}},'mainEntityOfPage':BASE+file},{'@type':'BreadcrumbList','itemListElement':[{'@type':'ListItem','position':1,'name':'Home','item':BASE},{'@type':'ListItem','position':2,'name':'Blog','item':BASE+'blog/'},{'@type':'ListItem','position':3,'name':p['title'],'item':BASE+file}]}]}),f"img/blog/{p['slug']}.jpg",'article')
+    urls=['']+[f'{s}.html' for s,*_ in CATS]+['invitations.html','about.html','contact.html','privacy.html','blog/']+['blog/'+f for f in sorted(os.listdir(SRC/'blog')) if f!='index.html']
     (OUT/'sitemap.xml').write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+''.join(f'  <url><loc>{BASE}{u}</loc></url>\n' for u in urls)+'</urlset>\n')
     print({k:len(v) for k,v in works.items()},total)
 def latest(root,app):

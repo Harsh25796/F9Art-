@@ -1,16 +1,18 @@
 // The invitation website a guest opens. Data comes from /i/<code> (server) or from the link itself.
 import { THEMES, EMBLEMS, groom, bride, boat, swing } from "./invite-art.js";
 import * as X from "./invite-rich.js";
+import "./invite-more.js";
+import { tune } from "./tune.js";
 import { starter, clean, unpack } from "./invite-data.js";
 const app = document.getElementById("app"), still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const E = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const q = new URLSearchParams(location.search), h = new URLSearchParams(location.hash.slice(1));
 const slug = (location.pathname.match(/^\/i\/([\w-]+)$/) || [])[1];
 const guest = (h.get("to") || q.get("to") || "").slice(0, 60);
-let sound = null, gen = 0; // gen stops old timers when the maker redraws the preview
+let sound = null, preview = !!h.get("d"), paidOwner = false, gen = 0; // gen stops old timers when the maker redraws the preview
 
 async function load() {
-  if (slug) { const r = await fetch(`/api/invites/public/${slug}`); if (!r.ok) throw 0; return clean((await r.json()).data); }
+  if (slug) { const r = await fetch(`/api/invites/public/${slug}`); if (!r.ok) throw 0; const j = await r.json(); preview = !!j.preview; paidOwner = !!j.owner; return clean(j.data); }
   if (h.get("d")) return unpack(h.get("d"));
   const k = q.get("theme") in THEMES ? q.get("theme") : "mahal"; return clean(starter(k, THEMES[k]));
 }
@@ -20,11 +22,11 @@ function render(d) {
   for (const [k, v] of Object.entries(t.c)) r.setProperty(`--${k}`, v);
   r.setProperty("--font", `"${t.font}"`);
   const pic = (p, i, cls) => p.photo ? `<img class="who pic ${cls}" alt="" src="${E(p.photo)}">` : (i ? bride : groom)({ ...t.couple[i], ...Object.fromEntries(Object.entries(p).filter(([, v]) => v !== "")) }).replace('class="who', `class="who ${cls}`);
-  const solo = !!t.solo, A = solo ? (d.a.photo ? `<img class="who pic solo" alt="" src="${E(d.a.photo)}">` : t.centre) : pic(d.a, 0, "a-side"), B = solo ? "" : pic(d.b, 1, "b-side"), one = (s) => [...(s.trim() || "?")][0].toUpperCase();
+  const duo = d.duo ? `<img class="who pic solo" alt="" src="${E(d.duo)}">` : "", solo = !!t.solo || !!duo, A = duo ? duo : solo ? (d.a.photo ? `<img class="who pic solo" alt="" src="${E(d.a.photo)}">` : t.centre) : pic(d.a, 0, "a-side"), B = solo ? "" : pic(d.b, 1, "b-side"), one = (s) => [...(s.trim() || "?")][0].toUpperCase();
   const when = d.date ? new Date(d.date) : null, ok = when && !isNaN(when);
   const day = ok ? when.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : "", time = ok ? when.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }) : "";
   const map = d.map || (d.venue ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${d.venue} ${d.address}`)}` : "");
-  const plainNames = [d.a.name, d.b.name].filter(Boolean).join(" & "), names = E(plainNames), mode = { boat: "boat-in", swing: "swing-in", solo: "solo-in" }[t.enter] || "walk";
+  const plainNames = [d.a.name, d.b.name].filter(Boolean).join(" & "), names = E(plainNames), mode = duo ? "solo-in" : { boat: "boat-in", swing: "swing-in", solo: "solo-in" }[t.enter] || "walk";
   document.title = `${plainNames}: you're invited`;
   app.className = t.rich ? `rich doc-${t.rich}` : ""; app.classList.toggle("secret", !!(d.scratch && ok));
   app.innerHTML = `<div class="scene ${["mahal", "jheel", "girja", "kovil", "griha"].includes(d.theme) ? "" : "slide"}"><div class="back">${t.back()}</div>
@@ -38,7 +40,7 @@ function render(d) {
     ${ok ? `<div class="in when dt"><p>${E(day)}</p><p>${E(time)}</p></div>` : ""}</section>
   ${ok ? calendar(when, d.scratch) : ""}
   ${ok && when > Date.now() ? '<section class="count dt"><h2>Counting down</h2><ul id="count"></ul></section>' : ""}
-  ${d.story.length ? `<section class="story"><h2>${solo || !/wedding/i.test(t.kind) || t.kind === "Wedding events" ? "Good to know" : "Our story"}</h2>${d.story.map((s) => `<article class="in">${s.photo ? `<div class="photo"><img src="${E(s.photo)}" alt="" loading="lazy"></div>` : `${t.rich ? "" : `<div class="duo" aria-hidden="true">${A}${B}</div>`}`}<h3>${E(s.t)}</h3><p>${E(s.x)}</p></article>`).join("")}</section>` : ""}
+  ${d.story.length ? `<section class="story"><h2>${t.solo || !/^(Wedding|Premium weddings|3D envelopes)$/.test(t.kind) ? "Good to know" : "Our story"}</h2>${d.story.map((s) => `<article class="in">${s.photo ? `<div class="photo"><img src="${E(s.photo)}" alt="" loading="lazy"></div>` : `${t.rich ? "" : `<div class="duo" aria-hidden="true">${A}${B}</div>`}`}<h3>${E(s.t)}</h3><p>${E(s.x)}</p></article>`).join("")}</section>` : ""}
   ${d.schedule.length ? `<section class="day"><h2>The celebrations</h2><ol>${d.schedule.map((s) => `<li class="in"><time>${E(s.time)}</time><h3>${E(s.t)}</h3><p>${E(s.x)}</p></li>`).join("")}</ol></section>` : ""}
   ${d.venue ? `<section class="venue in"><h2>${E(d.venue)}</h2><p>${E(d.address)}</p>${map ? `<a class="btn" target="_blank" rel="noopener" href="${E(map)}">Open in Maps</a>` : ""}${ok ? ` <button class="btn" id="cal">Add to calendar</button>` : ""}</section>` : ""}
   ${slug || d.rsvp ? `<section class="reply"><h2>Will you join us?</h2><form id="rsvp"><label>Your name<input name="name" required maxlength="60" value="${E(guest)}"></label><label>Coming?<select name="coming"><option value="yes">Yes, we'll be there</option><option value="no">Sorry, can't make it</option></select></label><label>How many people?<input name="count" type="number" min="1" max="50" value="2"></label><label>Message<input name="msg" maxlength="300"></label><button class="btn">Send reply</button><p role="status"></p></form></section>` : ""}
@@ -75,6 +77,7 @@ function render(d) {
     } else open(`https://wa.me/${d.rsvp}?text=${encodeURIComponent(`${f.name}: ${f.coming === "yes" ? `Yes, ${f.count} coming` : "Sorry, can't make it"}. ${f.msg}`)}`, "_blank", "noopener");
   };
   if (d.scratch && ok) document.fonts.load(`40px "${t.font}"`).finally(() => live() && scratch());
+  mark();
   if (!still) petals(t.fall, live);
 }
 // The month as a page, with the day circled by hand.
@@ -97,18 +100,27 @@ function scratch() {
 // Premium themes: painted scene, their own way of opening, and cloth for the pages below.
 function stage(d, t, names, day, live) {
   const k = t.rich, sc = app.querySelector(".scene"), pal = [0, 1].map((i) => ({ ...t.couple[i], ...Object.fromEntries(Object.entries(i ? d.b : d.a).filter(([, v]) => v !== "")) })), one = (s) => E([...(s.trim() || "?")][0].toUpperCase());
-  const say = { resham: "Tap the ribbon to untie it", makhmal: "Tap the seal to open", baori: "Tap the lamp to light it", safar: "Tap the auto to start the ride", kitaab: "Tap the book to open it" }[k];
-  const hello = `<div class="hello">${EMBLEMS[d.emblem] || ""}<p class="bless">${E(d.bless)}</p><h1>${names}</h1><p>${guest ? `Dear ${E(guest)}, you are invited` : `invite you to their ${E(d.event)}`}</p></div>`;
-  const key = { makhmal: `<span class="wax"><b>${one(d.a.name)}${d.b.name ? one(d.b.name) : ""}</b></span>`, baori: X.diya, safar: X.auto("auto", ...pal) }[k] || "";
-  const inside = k === "kitaab" ? X.popup(...pal.map((p, i) => (i ? X.PUPPETS.bride : X.PUPPETS.groom)(p))) : k === "safar" ? "" : `<div class="pb">${X.pairBack(...pal)}</div>`;
-  sc.className = `scene rich-${k}`;
-  sc.innerHTML = `<div class="back"></div>${inside}<div class="title"><p class="names">${names}</p>${day ? `<p class="dt">${E(day)}</p>` : ""}</div><p class="cue"><a href="#card">Scroll to read</a></p>${X.openerHTML(k)}${k === "kitaab" ? `<div class="cover">${X.cover()}</div>` : ""}<div class="welcome">${hello}<button class="seal key" aria-label="${say}">${key}</button><p class="hint">${say}</p></div>`;
-  if (k !== "kitaab") { const c = X.paint(k); sc.querySelector(".back").append(c); if (k === "baori" && still) X.lightLamps(sc, c, true); else if (k === "baori") sc.querySelector(".key").addEventListener("click", () => setTimeout(() => X.lightLamps(sc, c), 350)); }
-  X.dress(sc, k);
+  const say = t.say || { resham: "Tap the ribbon to untie it", makhmal: "Tap the seal to open", baori: "Tap the lamp to light it", safar: "Tap the auto to start the ride", kitaab: "Tap the book to open it" }[k];
+  const hello = `<div class="hello">${EMBLEMS[d.emblem] || ""}<p class="bless">${E(d.bless)}</p><h1>${names}</h1><p>${guest ? `Dear ${E(guest)}, you are invited` : t.solo ? `invites you to the ${E(d.event)}` : `invite you to their ${E(d.event)}`}</p></div>`;
+  const key = t.key ? t.key() : { makhmal: `<span class="wax"><b>${one(d.a.name)}${d.b.name ? one(d.b.name) : ""}</b></span>`, baori: X.diya, safar: X.auto("auto", ...pal) }[k] || "";
+  const pic = (u) => `<img class="who pic" alt="" src="${E(u)}">`, own = !t.fixed && (d.duo ? pic(d.duo) : ""), each = (i, draw) => { const u = i ? d.b.photo : d.a.photo; return u && !t.fixed ? pic(u) : draw; };
+  const inside = t.pop ? X.popup(t.pop, own || (t.solo ? each(0, t.centre) : pal.map((p, i) => each(i, (i ? X.PUPPETS.bride : X.PUPPETS.groom)(p))).join("")))
+    : t.env ? '<canvas class="env3" aria-label="3D envelope. Tap to open it, drag to turn it."></canvas>' : k === "safar" ? "" : `<div class="pb">${own || (d.a.photo || d.b.photo ? [d.a.photo, d.b.photo].filter(Boolean).map(pic).join("") : X.pairBack(...pal))}</div>`;
+  sc.className = `scene rich-${k}`; sc.style.background = t.env ? t.c.bg : ""; if (["daawat", "deepawali", "saalgirah", "mehendi", "dukaan"].includes(d.theme)) { sc.style.setProperty("--ti", "#fff"); sc.style.setProperty("--ts", "0 2px 10px rgba(0,0,0,.6)"); }
+  sc.innerHTML = `<div class="back"></div>${inside}<div class="title"><p class="names">${names}</p>${day ? `<p class="dt">${E(day)}</p>` : ""}</div><p class="cue"><a href="#card">Scroll to read</a></p>${t.pop || t.env ? "" : X.openerHTML(k)}${t.pop ? `<div class="cover">${X.cover(t.cover)}</div>` : ""}<div class="welcome">${hello}<button class="seal key" aria-label="${say}">${key}</button><p class="hint">${say}</p></div>`;
+  if (t.cover) sc.querySelector(".hello").style.color = t.cover[2];
+  if (!t.pop && !t.env) { const c = X.paint(k); sc.querySelector(".back").append(c); if (k === "baori" && still) X.lightLamps(sc, c, true); else if (k === "baori") sc.querySelector(".key").addEventListener("click", () => setTimeout(() => X.lightLamps(sc, c), 350)); X.dress(sc, k); }
+  if (t.env) import("./envelope3d.js").then(({ envelope }) => { if (!live()) return; const env = envelope(sc.querySelector(".env3"), () => ({ style: t.env, card: { top: d.intro, one: d.a.name, two: t.solo ? "" : d.b.name, mid: d.a.parents && t.solo ? d.a.parents : `invite you to their ${d.event}`, date: d.scratch ? "Save the date" : day, venue: d.venue, font: t.font } }), { alive: live }); sc.querySelector(".key").addEventListener("click", () => env?.toggle(true)); if (document.body.classList.contains("open")) env?.toggle(true); if (env && paidOwner && !preview) videoButton(env); });
   if (k === "safar") ride(d, pal, live);
   else X.trims(k, t).then((x) => { if (live()) { app.style.setProperty("--tex", x.tex); app.style.setProperty("--corner", x.corner); } });
-  if (k === "kitaab" && !still) sc.onpointermove = (e) => { const r = sc.getBoundingClientRect(); sc.style.setProperty("--px", ((e.clientX - r.left) / r.width - .5).toFixed(3)); };
+  if (t.pop && !still) sc.onpointermove = (e) => { const r = sc.getBoundingClientRect(); sc.style.setProperty("--px", ((e.clientX - r.left) / r.width - .5).toFixed(3)); };
 }
+function videoButton(env) { // only the owner of an unlocked invitation sees this
+  const b = Object.assign(document.createElement("button"), { className: "btn vid", textContent: "Save as video" }); document.body.append(b);
+  b.onclick = async () => { b.disabled = true; try { const f = await env.record("", (n) => { b.textContent = `Making the video, ${n}%`; }); const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(f), download: f.name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 20000); b.textContent = f.name.endsWith("webm") ? "Saved as WebM. Use Chrome or Safari for MP4" : "Save as video"; } catch (e) { b.textContent = e.message; } b.disabled = false; };
+}
+// A preview is for looking, not sending: the words sit across every screen.
+function mark() { document.getElementById("mark")?.remove(); if (!preview) return; document.body.insertAdjacentHTML("beforeend", `<div id="mark" aria-hidden="true">${"<span>Preview by F9Art</span>".repeat(24)}</div>`); }
 // Shaadi Ki Sawari: every section becomes a signboard and the auto drives past them as you scroll.
 function ride(d, pal, live) {
   const host = document.createElement("div"); host.className = "road"; const all = [...app.querySelectorAll(":scope > section")]; all[0].before(host); host.append(...all);
@@ -130,19 +142,10 @@ function petals(cols, live) {
     requestAnimationFrame(draw);
   }; requestAnimationFrame(draw);
 }
-// A quiet plucked melody made in the browser, so there is no copyrighted track to license.
 function play(on) {
   const btn = app.querySelector(".sound");
-  try {
-    if (!sound) {
-      const ac = new AudioContext(), out = ac.createGain(); out.gain.value = .16; out.connect(ac.destination);
-      const pluck = (f, at, v) => { const n = Math.round(ac.sampleRate / f), len = ac.sampleRate * 2 | 0, b = ac.createBuffer(1, len, ac.sampleRate), x = b.getChannelData(0); for (let i = 0; i < len; i++) x[i] = i < n ? Math.random() * 2 - 1 : (x[i - n] + x[Math.max(0, i - n - 1)]) * .4975; const s = ac.createBufferSource(), a = ac.createGain(); s.buffer = b; a.gain.value = v; s.connect(a).connect(out); s.start(at); };
-      const S = [0, 2, 4, 6, 7, 9, 11, 12, 14, 16], tune = [2, 3, 4, -1, 6, 4, 3, 2, 1, -1, 2, 0, -1, 4, 5, 6, 7, -1, 6, 5, 4, 3, 2, -1]; let i = 0, at = ac.currentTime + .1;
-      sound = { ac, on: false }; setInterval(() => { if (!sound.on) return; at = Math.max(at, ac.currentTime); while (at < ac.currentTime + .8) { if (i % 8 === 0) { pluck(130.800, at, .7); pluck(196, at + .22, .45); } const k = tune[i % tune.length]; if (k >= 0) pluck(261.600 * 2 ** (S[k] / 12), at, .8); i++; at += .44; } }, 200);
-    }
-    sound.on = on; on ? sound.ac.resume() : sound.ac.suspend(); btn.textContent = on ? "Music off" : "Music on"; btn.setAttribute("aria-pressed", on);
-  } catch { btn.hidden = true; }
+  try { sound ||= tune(new AudioContext()); sound.on = on; on ? sound.ac.resume() : sound.ac.suspend(); btn.textContent = on ? "Music off" : "Music on"; btn.setAttribute("aria-pressed", on); } catch { btn.hidden = true; }
 }
 document.addEventListener("visibilitychange", () => sound?.on && (document.hidden ? sound.ac.suspend() : sound.ac.resume()));
-addEventListener("message", (e) => { if (e.origin === location.origin && e.data?.f9invite) { const o = document.body.classList.contains("open"); render(clean(e.data.f9invite)); if (o && e.data.keep) document.body.classList.replace("shut", "open"); } });
-load().then(render).catch(() => { app.innerHTML = '<p class="wait">This invitation link isn\'t working. Please ask the family to send it again.</p>'; });
+addEventListener("message", (e) => { if (e.origin === location.origin && e.data?.f9invite) { const o = document.body.classList.contains("open"); if ("mark" in e.data) preview = e.data.mark; render(clean(e.data.f9invite)); if (o && e.data.keep) document.body.classList.replace("shut", "open"); } });
+load().then(render).catch(() => { app.innerHTML = '<p class="wait">This invitation isn\'t open yet. If it\'s yours, sign in to see it. If you\'re a guest, please ask the family for the link again.</p>'; });

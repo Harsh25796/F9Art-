@@ -68,7 +68,6 @@ def test_admin_only(base):
         for who, code in ((a, 403), (person(), 401)):
             assert who.request(method, "/api/admin/" + path, json=None if method in ("get", "delete") else {}).status_code == code, path
     assert a.post("/api/upload/video", files={"file": ("a.mp4", b"0000ftyp0000")}).status_code == 403
-    assert a.post("/api/invites", json={"data": {}}).status_code == 403
 
 
 def test_project_flow(base, admin):
@@ -196,13 +195,13 @@ def test_private_paths(base):
 def test_invites(base, admin):
     a, b = person(name="K", email="k@example.com"), person(name="L", email="l@example.com")
     d = {"a": {"name": "Aarav\"><script>x"}, "b": {"name": "Meera"}, "theme": "mahal"}
-    r = admin.post("/api/invites", json={"data": d, "user_id": a.id}).json()
+    r = admin.post("/api/invites", json={"data": d, "user_id": a.id, "paid": True}).json()
     assert a.put(f"/api/invites/{r['id']}", json={"data": {**d, "note": "hi"}}).status_code == 200
     assert b.get(f"/api/invites/{r['id']}").status_code == 404 and b.put(f"/api/invites/{r['id']}", json={"data": d}).status_code == 404
     page = base.get(f"/i/{r['slug']}?to=Chacha").text
     assert "Meera: you" in page and "<script>x" not in page
     pub = f"/api/invites/public/{r['slug']}"
-    assert set(base.get(pub).json()) == {"data"}
+    assert base.get(pub).json()["owner"] is False and base.get(pub).json()["preview"] is False
     assert base.post(pub + "/rsvp", json={"name": "N", "count": 4}, headers=H).status_code == 200
     assert a.get("/api/invites").json()[0]["coming"] == 4
     admin.put(f"/api/invites/{r['id']}", json={"data": d, "live": False})
@@ -210,6 +209,43 @@ def test_invites(base, admin):
     a.put(f"/api/invites/{r['id']}", json={"data": d, "live": True})
     assert base.get(pub).status_code == 404
     assert a.put(f"/api/invites/{r['id']}", json={"data": {"x": "y" * 30000}}).status_code == 413
+
+
+def test_invites_unlock_after_payment(base, admin):
+    a, b = person(name="M", email="m@example.com"), person(name="N", email="n@example.com")
+    d = {"a": {"name": "Rohan"}, "b": {"name": "Isha"}, "theme": "mahal"}
+    r = a.post("/api/invites", json={"data": d, "paid": True, "user_id": 1}).json()
+    i, pub = f"/api/invites/{r['id']}", f"/api/invites/public/{r['slug']}"
+    me = a.get(i).json()
+    assert me["paid"] is False and me["user_id"] == a.id  # a client can't unlock it or give it away
+    assert a.get(pub).json()["preview"] is True
+    assert base.get(pub).status_code == b.get(pub).status_code == 404
+    assert base.post(pub + "/rsvp", json={"name": "N"}, headers=H).status_code == 404
+    assert "Rohan" not in base.get(f"/i/{r['slug']}").text
+    assert a.put(i, json={"data": d, "paid": True}).json()["paid"] is False
+    assert a.post(i + "/order").status_code == 409  # no price yet
+    assert admin.put("/api/admin/settings", json={"prices": {"classic": -1}}).status_code == 400
+    assert admin.put("/api/admin/settings", json={"prices": {"classic": 500, "premium": 1500}}).status_code == 200
+    assert base.get("/api/config").json()["prices"] == {"classic": 500, "premium": 1500}
+    assert b.post(i + "/order").status_code == 404
+    pay = a.post(i + "/order").json()
+    assert pay["paise"] == 50000 and a.post(i + "/order").json()["id"] == pay["id"]
+    a.put(i, json={"data": {**d, "theme": "resham"}})
+    assert a.get(i).json()["pay"]["paise"] == 150000  # the price follows the theme until payment starts
+    a.put(i, json={"data": d})
+    assert a.post(f"/api/payments/{pay['id']}/claim", json={"ref": "UPI123456"}).status_code == 200
+    assert a.get(i).json()["paid"] is False  # saying it's paid is not enough
+    assert a.put(i, json={"data": {**d, "theme": "resham"}}).status_code == 409
+    admin.put(f"/api/admin/payments/{pay['id']}", json={"status": "paid"})
+    assert base.get(pub).json()["preview"] is False and base.get(f"/i/{r['slug']}").status_code == 200
+    assert a.put(i, json={"data": {**d, "note": "New hall"}}).status_code == 200
+    assert a.put(i, json={"data": {**d, "a": {"name": "Someone Else"}}}).status_code == 409
+    assert a.delete(i).status_code == 409 and a.post(i + "/order").status_code == 409
+    admin.put(f"/api/admin/payments/{pay['id']}", json={"status": "due"})
+    assert base.get(pub).status_code == 404
+    c = person(name="O", email="o@example.com")
+    assert [c.post("/api/invites", json={"data": d}).status_code for _ in range(11)][-2:] == [200, 409]
+    assert set(m.build.TIER.values()) == set(m.build.TIERS)
 
 
 def test_enquiry(base, admin):

@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS projects(id INTEGER PRIMARY KEY, user_id INTEGER NOT 
 CREATE TABLE IF NOT EXISTS versions(id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects ON DELETE CASCADE, label TEXT, drive TEXT, file TEXT, status TEXT DEFAULT 'waiting', created INTEGER);
 CREATE TABLE IF NOT EXISTS notes(id INTEGER PRIMARY KEY, version_id INTEGER NOT NULL REFERENCES versions ON DELETE CASCADE, user_id INTEGER, body TEXT, at REAL, created INTEGER);
 CREATE TABLE IF NOT EXISTS payments(id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects ON DELETE CASCADE, title TEXT, paise INTEGER, status TEXT DEFAULT 'due', method TEXT, ref TEXT, rzp_order TEXT UNIQUE, rzp_payment TEXT, created INTEGER, paid INTEGER);
-CREATE TABLE IF NOT EXISTS invites(id INTEGER PRIMARY KEY, slug TEXT UNIQUE, user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE, data TEXT, live INTEGER DEFAULT 1, created INTEGER);
+CREATE TABLE IF NOT EXISTS invites(id INTEGER PRIMARY KEY, slug TEXT UNIQUE, user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE, data TEXT, live INTEGER DEFAULT 1, created INTEGER, paid INTEGER DEFAULT 0, pay_id INTEGER);
 CREATE TABLE IF NOT EXISTS rsvps(id INTEGER PRIMARY KEY, invite_id INTEGER NOT NULL REFERENCES invites ON DELETE CASCADE, name TEXT, count INTEGER, coming INTEGER, msg TEXT, created INTEGER);
 CREATE TABLE IF NOT EXISTS pictures(name TEXT PRIMARY KEY, data BYTEA);
 CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT);
@@ -114,6 +114,15 @@ async def life(_):
         if not DB_URL:
             c.execute("PRAGMA journal_mode=WAL")
         c.executescript(SCHEMA)
+    try:
+        with db() as c:
+            c.execute("SELECT paid FROM invites LIMIT 1")
+    except Exception:  # a database from before invitations were sold: what was already shared stays open
+        with db() as c:
+            c.execute("ALTER TABLE invites ADD COLUMN paid INTEGER DEFAULT 0")
+            c.execute("ALTER TABLE invites ADD COLUMN pay_id INTEGER")
+            c.execute("UPDATE invites SET paid=1")
+    with db() as c:
         if not c.execute("SELECT 1 FROM settings WHERE k='seeded'").fetchone():
             for i, w in enumerate(json.loads((ROOT / "data/works.json").read_text())):
                 c.execute("INSERT INTO works(title,cat,drive,thumb,pos) VALUES(?,?,?,?,?)", (w["title"], w["cat"], w["drive"], w["thumb"], i))
@@ -241,7 +250,8 @@ class Profile(BaseModel):
 def config():
     with db() as c:
         upi = c.execute("SELECT v FROM settings WHERE k='upi'").fetchone()
-    return {"google": GOOGLE, "apple": APPLE, "razorpay": RZP_ID if RZP_SECRET else "", "upi": upi[0] if upi else "", "site": SITE_URL, "services": [[c[0], c[1]] for c in build.CATS] + [["invitations", "Wedding invitation"]], "stages": STAGES, "video_files": not DB_URL, "publish": bool(DEPLOY_HOOK)}
+        price = prices(c)
+    return {"prices": price, "tiers": build.TIERS, "google": GOOGLE, "apple": APPLE, "razorpay": RZP_ID if RZP_SECRET else "", "upi": upi[0] if upi else "", "site": SITE_URL, "services": [[c[0], c[1]] for c in build.CATS] + [["invitations", "Wedding invitation"]], "stages": STAGES, "video_files": not DB_URL, "publish": bool(DEPLOY_HOOK)}
 
 
 @app.get("/api/me")
@@ -787,6 +797,7 @@ def put_payment(i: int, b: Status, _=Depends(admin)):
         if p["rzp_payment"]:
             raise HTTPException(409, "Razorpay confirmed this payment, so it can't be changed here.")
         c.execute("UPDATE payments SET status=?,paid=?,method=COALESCE(method,'by hand') WHERE id=?", (b.status, now() if b.status == "paid" else None, i))
+        c.execute("UPDATE invites SET paid=? WHERE pay_id=?", (int(b.status == "paid"), i))
     return {"ok": True}
 
 
@@ -843,7 +854,8 @@ def order(i: int, u=Depends(user)):
 
 
 def mark_paid(c, oid, pid):
-    return c.execute("UPDATE payments SET status='paid',method='Razorpay',rzp_payment=?,ref=?,paid=? WHERE rzp_order=? AND rzp_payment IS NULL", (pid, pid, now(), oid)).rowcount
+    c.execute("UPDATE payments SET status='paid',method='Razorpay',rzp_payment=?,ref=?,paid=? WHERE rzp_order=? AND rzp_payment IS NULL", (pid, pid, now(), oid))
+    c.execute("UPDATE invites SET paid=1 WHERE pay_id IN (SELECT id FROM payments WHERE rzp_order=? AND status='paid')", (oid,))
 
 
 class Paid(BaseModel):
@@ -887,14 +899,24 @@ async def webhook(req: Request):
 
 class Settings(BaseModel):
     upi: str = Field("", max_length=100)
+    prices: dict[str, float] | None = None
+
+
+def prices(c):
+    """Rupees for each kind of invitation. Empty until the studio sets them."""
+    r = c.execute("SELECT v FROM settings WHERE k='prices'").fetchone()
+    return json.loads(r[0]) if r else {}
 
 
 @app.put("/api/admin/settings")
 def put_settings(b: Settings, _=Depends(admin)):
     if b.upi and not re.fullmatch(r"[\w.\-]{2,60}@[A-Za-z][\w.]{1,30}", b.upi):
         raise HTTPException(400, "A UPI ID looks like name@bank.")
+    if any(k not in build.TIERS or not 0 <= v <= 500_000 for k, v in (b.prices or {}).items()):
+        raise HTTPException(400, "Check the prices.")
     with db() as c:
-        c.execute("INSERT INTO settings VALUES('upi',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", (b.upi,))
+        for k, v in [("upi", b.upi)] + ([] if b.prices is None else [("prices", json.dumps({k: v for k, v in b.prices.items() if v}))]):
+            c.execute("INSERT INTO settings VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", (k, v))
     return {"ok": True}
 
 
@@ -903,6 +925,7 @@ class Invite(BaseModel):
     data: dict
     live: bool = True
     user_id: int | None = None
+    paid: bool | None = None  # only the studio can set this
 
 
 def invite_json(d):
@@ -912,6 +935,14 @@ def invite_json(d):
     return s
 
 
+def names_of(d):
+    return [str((d.get(k) or {}).get("name") or "")[:40].strip() if isinstance(d.get(k) or {}, dict) else "" for k in "ab"]
+
+
+def paise_for(c, d):
+    return round(prices(c).get(build.TIER.get(str(d.get("theme")), "premium"), 0) * 100)
+
+
 def invite_for(c, i, u):
     r = c.execute("SELECT * FROM invites WHERE id=?", (i,)).fetchone()
     if not r or not (u["admin"] or r["user_id"] == u["id"]):
@@ -919,64 +950,120 @@ def invite_for(c, i, u):
     return r
 
 
+def invite_out(c, r):
+    r = dict(r)
+    r["data"] = json.loads(r["data"])
+    r["paid"] = bool(r["paid"])
+    r["price"] = paise_for(c, r["data"])
+    pay = c.execute("SELECT id,title,paise,status,method,ref,paid FROM payments WHERE id=?", (r.pop("pay_id"),)).fetchone()
+    r["pay"] = dict(pay) if pay else None
+    return r
+
+
 @app.get("/api/invites")
 def invites(u=Depends(user)):
-    q = "SELECT i.id,i.slug,i.data,i.live,i.user_id,u.name AS client,(SELECT COALESCE(SUM(count),0) FROM rsvps r WHERE r.invite_id=i.id AND coming=1) AS coming,(SELECT COUNT(*) FROM rsvps r WHERE r.invite_id=i.id) AS replies FROM invites i JOIN users u ON u.id=i.user_id"
+    q = "SELECT i.id,i.slug,i.data,i.live,i.paid,i.pay_id,i.user_id,u.name AS client,(SELECT COALESCE(SUM(count),0) FROM rsvps r WHERE r.invite_id=i.id AND coming=1) AS coming,(SELECT COUNT(*) FROM rsvps r WHERE r.invite_id=i.id) AS replies FROM invites i JOIN users u ON u.id=i.user_id"
     with db() as c:
         out = rows(c.execute(q + " ORDER BY i.id DESC")) if u["admin"] else rows(c.execute(q + " WHERE i.user_id=? ORDER BY i.id DESC", (u["id"],)))
-    for r in out:
-        r["data"] = json.loads(r["data"])
-    return out
+        return [invite_out(c, r) for r in out]
 
 
 @app.get("/api/invites/{i}")
 def invite(i: int, u=Depends(user)):
     with db() as c:
-        r = dict(invite_for(c, i, u))
-        r["data"] = json.loads(r["data"])
+        r = invite_out(c, invite_for(c, i, u))
         r["rsvps"] = rows(c.execute("SELECT name,count,coming,msg,created FROM rsvps WHERE invite_id=? ORDER BY id DESC", (i,)))
-    return r
+    return r | {"admin": bool(u["admin"])}
 
 
 @app.post("/api/invites")
-def add_invite(b: Invite, u=Depends(admin)):
-    """The studio creates an invitation for a client, who can then edit and share it."""
-    slug = re.sub(r"[^a-z0-9]+", "-", f"{(b.data.get('a') or {}).get('name', '')}-{(b.data.get('b') or {}).get('name', '')}".lower()).strip("-")[:40]
-    slug = f"{slug or 'invite'}-{secrets.token_hex(3)}"
+def add_invite(b: Invite, u=Depends(user)):
+    """Clients start their own drafts. The studio can start one for a client. Either way it stays private until it is paid for."""
+    slug = re.sub(r"[^a-z0-9]+", "-", "-".join(names_of(b.data)).lower()).strip("-")[:40]
+    slug = f"{slug or 'invite'}-{secrets.token_hex(4)}"
     with db() as c:
-        owner = b.user_id or u["id"]
+        owner = (b.user_id or u["id"]) if u["admin"] else u["id"]
         if not c.execute("SELECT 1 FROM users WHERE id=?", (owner,)).fetchone():
             raise HTTPException(400, "Choose a client.")
-        i = c.execute("INSERT INTO invites(slug,user_id,data,live,created) VALUES(?,?,?,?,?)", (slug, owner, invite_json(b.data), int(b.live), now())).lastrowid
+        if not u["admin"] and c.execute("SELECT COUNT(*) FROM invites WHERE user_id=? AND paid=0", (owner,)).fetchone()[0] >= 10:
+            raise HTTPException(409, "You have 10 unpaid drafts. Delete one to start another.")
+        paid = bool(b.paid) if u["admin"] else False
+        i = c.execute("INSERT INTO invites(slug,user_id,data,live,created,paid) VALUES(?,?,?,?,?,?)", (slug, owner, invite_json(b.data), int(b.live), now(), int(paid))).lastrowid
     return {"id": i, "slug": slug}
 
 
 @app.put("/api/invites/{i}")
 def put_invite(i: int, b: Invite, u=Depends(user)):
+    new = invite_json(b.data)
     with db() as c:
         r = invite_for(c, i, u)
-        c.execute("UPDATE invites SET data=?,live=? WHERE id=?", (invite_json(b.data), int(b.live) if u["admin"] else r["live"], i))
-    return {"id": i, "slug": r["slug"]}
+        live, paid = r["live"], r["paid"]
+        if u["admin"]:
+            live, paid = int(b.live), paid if b.paid is None else int(b.paid)
+        else:
+            old = json.loads(r["data"])
+            if paid and names_of(old) != names_of(b.data):
+                raise HTTPException(409, "The names are fixed after payment. Message us and we'll correct a spelling.")
+            pay = c.execute("SELECT * FROM payments WHERE id=?", (r["pay_id"],)).fetchone()
+            settled = paid or (pay and (pay["status"] != "due" or pay["rzp_order"]))
+            if settled and paise_for(c, b.data) > paise_for(c, old):
+                raise HTTPException(409, "That theme costs more than the one you paid for. Message us to upgrade.")
+            if pay and not settled:
+                c.execute("UPDATE payments SET paise=? WHERE id=?", (paise_for(c, b.data) or pay["paise"], pay["id"]))
+        c.execute("UPDATE invites SET data=?,live=?,paid=? WHERE id=?", (new, live, paid, i))
+    return {"id": i, "slug": r["slug"], "paid": bool(paid)}
+
+
+@app.post("/api/invites/{i}/order")
+def order_invite(i: int, u=Depends(user)):
+    """Creates the payment request that unlocks this invitation."""
+    with db() as c:
+        r = invite_for(c, i, u)
+        if r["paid"]:
+            raise HTTPException(409, "This invitation is already unlocked.")
+        d = json.loads(r["data"])
+        price = paise_for(c, d)
+        if not price:
+            raise HTTPException(409, "Ask us for the price on WhatsApp and we'll unlock it for you.")
+        if not r["pay_id"] or not c.execute("SELECT 1 FROM payments WHERE id=?", (r["pay_id"],)).fetchone():
+            title = "Invitation: " + (" & ".join(filter(None, names_of(d))) or "yours")
+            p = c.execute("INSERT INTO projects(user_id,title,service,stage,due,created) VALUES(?,?,'invitations','Received','',?)", (r["user_id"], title, now())).lastrowid
+            pay = c.execute("INSERT INTO payments(project_id,title,paise,created) VALUES(?,?,?,?)", (p, title, price, now())).lastrowid
+            if not c.execute("UPDATE invites SET pay_id=? WHERE id=? AND COALESCE(pay_id,0)=?", (pay, i, r["pay_id"] or 0)).rowcount:
+                raise HTTPException(409, "Reload the page and try again.")
+        return invite_out(c, invite_for(c, i, u))["pay"]
 
 
 @app.delete("/api/invites/{i}")
-def del_invite(i: int, _=Depends(admin)):
+def del_invite(i: int, u=Depends(user)):
     with db() as c:
+        r = invite_for(c, i, u)
+        if not u["admin"] and (r["paid"] or r["pay_id"]):
+            raise HTTPException(409, "Message us to remove an invitation you've ordered.")
         c.execute("DELETE FROM invites WHERE id=?", (i,))
     return {"ok": True}
 
 
 def live_invite(c, slug):
-    r = c.execute("SELECT * FROM invites WHERE slug=? AND live=1", (slug,)).fetchone()
+    r = c.execute("SELECT * FROM invites WHERE slug=? AND live=1 AND paid=1", (slug,)).fetchone()
     if not r:
         raise HTTPException(404)
     return r
 
 
 @app.get("/api/invites/public/{slug}")
-def public_invite(slug: str):
+def public_invite(slug: str, req: Request):
+    """Guests get an unlocked invitation. Its owner and the studio can also see a draft, marked as a preview."""
+    try:
+        u = user(req)
+    except HTTPException:
+        u = None
     with db() as c:
-        return {"data": json.loads(live_invite(c, slug)["data"])}
+        r = c.execute("SELECT * FROM invites WHERE slug=?", (slug,)).fetchone()
+        mine = bool(r and u and (u["admin"] or u["id"] == r["user_id"]))
+        if not r or not (mine or (r["live"] and r["paid"])):
+            raise HTTPException(404)
+        return {"data": json.loads(r["data"]), "preview": not r["paid"], "owner": mine}
 
 
 class Rsvp(BaseModel):
@@ -1007,8 +1094,8 @@ def invite_page(slug: str):
         t = html.escape(" & ".join(str(n)[:40] for n in ((d.get("a") or {}).get("name"), (d.get("b") or {}).get("name")) if n) + ": you're invited")
         page = page.replace("You're invited", t)  # so the WhatsApp preview shows the couple's names
     except HTTPException:
-        return HTMLResponse(page, 404)
-    return HTMLResponse(page)
+        return HTMLResponse(page, 404, headers={"Cache-Control": "no-cache"})  # the page still shows a draft to its owner
+    return HTMLResponse(page, headers={"Cache-Control": "no-cache"})
 
 
 # ---------- pages ----------

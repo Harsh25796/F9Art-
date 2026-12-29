@@ -50,7 +50,7 @@ def postgres(url):
             self.con = con
 
         def execute(self, sql, args=()):
-            new = re.match(r"INSERT INTO (users|works|projects|invites)\b", sql) and "RETURNING" not in sql
+            new = re.match(r"INSERT INTO (users|works|projects|invites|payments)\b", sql) and "RETURNING" not in sql
             args = tuple(a.replace("\0", "") if isinstance(a, str) else a for a in args)
             cur = self.con.execute(sql.replace("%", "%%").replace("?", "%s") + (" RETURNING id" if new else ""), args)
             return Done(cur, cur.fetchone()["id"]) if new else cur

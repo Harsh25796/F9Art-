@@ -2,15 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Invitation maker | F9Art</title><meta name="robots" content="noindex">
+<title>Invitation maker | F9Art</title><meta name="robots" content="noindex"><meta name="f9-app" content="https://f9art-studio.onrender.com">
 <link rel="icon" href="/img/favicon.png"><link rel="stylesheet" href="/css/site.css"><link rel="stylesheet" href="/css/make-invite.css">
 </head>
 <body class="mk">
 <form id="f" autocomplete="off">
-  <h1>Invitation maker</h1>
+  <p><a href="/invitations.html">All themes</a></p><h1>Invitation maker</h1><p>Try any theme with your own names. It's free to try, and you pay only when you want the link for your guests.</p>
   <fieldset><legend>Theme</legend><div class="themes" id="themes"></div></fieldset>
   <details open><summary>Who it is for</summary>
-    <div class="two"><div id="a"></div><div id="b"></div></div>
+    <div class="two"><div id="a"></div><div id="b"></div></div><div id="duo"></div>
   </details>
   <details open><summary>Occasion and welcome</summary>
     <label>Occasion<input name="event" maxlength="40" placeholder="wedding, engagement, reception"></label>
@@ -30,9 +30,12 @@
     <label id="rsvpBox">WhatsApp number for replies, with country code<input name="rsvp" inputmode="tel" maxlength="20" placeholder="919876543210"></label>
     <label>Closing line<textarea name="note" rows="2" maxlength="300"></textarea></label>
   </details>
-  <section class="out"><h2>Share it</h2>
-    <p class="row"><button type="button" class="btn" id="save">Get the link</button></p><p role="status" id="say"></p>
-    <div id="links" hidden><label>Link for everyone<input id="link" readonly></label>
+  <section class="out"><h2>Save and share</h2>
+    <p class="row"><button type="button" class="btn" id="save">Save my invitation</button></p><p role="status" id="say"></p>
+    <div id="lock" hidden><p id="lockText"></p><p class="row"><button type="button" class="btn" id="pay">Pay and unlock</button><a class="btn wa" id="ask" target="_blank" rel="noopener">Ask for the price</a><button type="button" class="btn ghost" id="free" hidden>Studio: unlock without payment</button></p></div>
+    <div id="links" hidden><label>Link for everyone<input id="link" readonly></label><p class="row"><a class="btn ghost" id="see" target="_blank">Open the invitation</a></p>
+      <p id="video"><b>As a video:</b> <a target="_blank">open the invitation</a> and tap "Save as video". It saves a 12-second video for WhatsApp status and reels.</p>
+      <p id="videoAsk"><b>As a video:</b> <a target="_blank" rel="noopener" href="https://wa.me/919610600538?text=Hi%20Mohit%2C%20please%20send%20my%20invitation%20as%20a%20video%20too.">ask us</a> and we'll send an MP4 of this invitation.</p>
       <label>Guest names, one per line<textarea id="guests" rows="4" placeholder="Chacha ji and Chachi ji&#10;Neha and family"></textarea></label><ul id="list"></ul></div>
   </section>
 </form>

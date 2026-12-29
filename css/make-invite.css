@@ -6,3 +6,6 @@ input[type=color]{height:2.6rem;padding:.2rem!important}.sw{display:grid;grid-te
 #list li{display:flex;align-items:center;gap:.6rem;padding:.5rem 0;border-bottom:1px solid rgba(255,255,255,.15)}#list b{flex:1;overflow-wrap:anywhere}#list a{color:var(--amber)}
 @media(min-width:60rem){.mk{grid-template-columns:minmax(0,1fr) 24rem}.two{grid-template-columns:1fr 1fr}}
 .kind{grid-column:1/-1;margin:.5rem 0 0;font-weight:600;color:var(--text)}
+
+.themes{grid-template-columns:repeat(auto-fill,minmax(8.5rem,1fr))}.out .row{margin:.6rem 0}#lock{border-left:3px solid var(--amber);padding-left:1rem}.tip{font-size:.92rem}.mk a{color:var(--amber)}.mk a.btn{color:inherit}.mk a.btn.wa{color:#fff}
+.cut{max-width:34rem}.cut .board{display:grid;place-items:center;height:min(50svh,26rem);margin-bottom:1rem;background:repeating-conic-gradient(#5a6096 0 25%,#474d80 0 50%) 0/24px 24px;border-radius:6px;overflow:hidden}.cut canvas{max-width:100%;max-height:100%;padding:.6rem}.cut label{margin:.6rem 0}.cut .btn{padding:.55rem 1.2rem}.cut .btn.ghost{background:none;color:var(--text);border:2px solid rgba(255,255,255,.5)}[hidden]{display:none!important}

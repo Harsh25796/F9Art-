@@ -1,22 +1,23 @@
-// Fill in an invitation, watch it change, and get a link. Works alone (the link holds the whole invitation)
-// or on the server (?id=5), where it saves a short link, photos and replies.
+// Fill in an invitation and watch it change. Anyone can try it; the preview carries "Preview by F9Art".
+// Saving happens in the client's account (?id=5). The link for guests unlocks after payment.
 import { THEMES } from "./invite-art.js";
-import "./invite-rich.js"; // adds the premium themes
-import { DEFAULTS, starter, clean, pack } from "./invite-data.js";
-const $ = (s) => document.querySelector(s), form = $("#f"), view = $("#view"), id = new URLSearchParams(location.search).get("id");
-let d = starter("mahal", THEMES.mahal), slug = "", online = false;
+import "./invite-more.js"; // adds the premium and 3D themes
+import { starter, clean, pack, unpack } from "./invite-data.js";
+const $ = (s) => document.querySelector(s), form = $("#f"), view = $("#view"), Q = new URLSearchParams(location.search), id = Q.get("id"), APP = document.querySelector("meta[name=f9-app]").content;
+const first = THEMES[Q.get("theme")] ? Q.get("theme") : "resham";
+let d = starter(first, THEMES[first]), slug = "", online = false, inv = null, cfg = null;
 const api = async (url, method = "GET", body) => {
   const r = await fetch(url, { method, headers: { "X-F9": "1", ...(body && !(body instanceof FormData) ? { "Content-Type": "application/json" } : {}) }, body: body instanceof FormData ? body : body && JSON.stringify(body) });
-  const j = await r.json().catch(() => ({})); if (!r.ok) throw Error(typeof j.detail === "string" ? j.detail : "That didn't work. Please try again."); return j;
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(Error(typeof j.detail === "string" ? j.detail : "That didn't work. Please try again."), { status: r.status }); return j;
 };
 const say = (t) => { $("#say").textContent = t; };
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const field = (label, obj, key, props = {}) => { const { tag = "input", ...p } = props, i = el(tag, { value: obj[key] ?? "", ...p }); i.oninput = () => { obj[key] = i.type === "checkbox" ? i.checked : i.value; changed(); }; return el("label", { className: p.type === "checkbox" ? "chk" : "" }, ...(p.type === "checkbox" ? [i, label] : [label, i])); };
-const photo = (label, obj) => { // photos need the server to store them
-  if (!online) return "";
+const photo = (label, obj, key = "photo", cut = false) => { // pictures are kept in the client's account
+  if (!online) return cut ? el("p", { className: "tip", textContent: `${label}: save your draft first, then add it.` }) : "";
   const i = el("input", { type: "file", accept: "image/jpeg,image/png,image/webp" }), box = el("div", {}, el("label", {}, label, i));
-  if (obj.photo) box.append(el("button", { type: "button", className: "mini", textContent: "Remove photo", onclick: () => { obj.photo = ""; draw(); changed(); } }));
-  i.onchange = async () => { try { say("Uploading…"); const b = new FormData(); b.append("file", i.files[0]); obj.photo = (await api("/api/upload/image", "POST", b)).url; say(""); draw(); changed(); } catch (e) { say(e.message); } };
+  if (obj[key]) box.append(el("button", { type: "button", className: "mini", textContent: "Remove photo", onclick: () => { obj[key] = ""; draw(); changed(); } }));
+  i.onchange = async () => { try { let f = i.files[0]; if (!f) return; if (cut) { const { askCutout } = await import("./cutout.js"); f = await askCutout(f); i.value = ""; if (!f) return; } say("Uploading…"); const b = new FormData(); b.append("file", f); obj[key] = (await api("/api/upload/image", "POST", b)).url; say(""); draw(); changed(); } catch (e) { say(e.message); } };
   return box;
 };
 // Moving to another theme swaps in its sample wording, but keeps everything the person has already changed.
@@ -32,28 +33,29 @@ const kinds = [...new Set(Object.values(THEMES).map((t) => t.kind))];
   const t = THEMES[d.theme] || THEMES.mahal;
   $("#b").hidden = !!t.solo;
   for (const [k, n, who] of [["a", 0, "Groom"], ["b", 1, "Bride"]]) {
-    if (t.solo) { if (!n) $("#a").replaceChildren(field("Who is it for?", d.a, "name", { maxLength: 40 }), field("Line under the name", d.a, "parents", { tag: "textarea", rows: 2, maxLength: 160 }), photo("Use your own cut-out picture instead (PNG)", d.a)); continue; }
+    if (t.solo) { if (!n) $("#a").replaceChildren(field("Who is it for?", d.a, "name", { maxLength: 40 }), field("Line under the name", d.a, "parents", { tag: "textarea", rows: 2, maxLength: 160 }), t.fixed ? "" : photo("Your own cartoon or picture", d.a, "photo", true)); continue; }
     const p = d[k], c = (l, key, def) => { const x = field(l, p, key, { type: "color" }); x.lastChild.value = p[key] || def; return x; };
     $(`#${k}`).replaceChildren(field(`${who}'s name`, p, "name", { maxLength: 40 }), field("Parents", p, "parents", { tag: "textarea", rows: 2, maxLength: 160 }),
-      el("div", { className: "sw" }, ...(t.enter === "rich" ? [] : [c("Skin", "skin", n ? "#d9a077" : "#c98d62"), c("Hair", "hair", "#21130e")]), c("Outfit", "outfit", t.couple[n].outfit), c(n ? "Dupatta" : "Turban", "accent", t.couple[n].accent)),
-      ...(n || t.enter === "rich" ? [] : [field("Turban", p, "turban", { type: "checkbox", checked: p.turban !== false }), field("Beard", p, "beard", { type: "checkbox", checked: !!p.beard })]),
-      photo("Use your own full-length cut-out picture (PNG)", p));
+      el("div", { className: "sw" }, ...(["rich", "env"].includes(t.enter) ? [] : [c("Skin", "skin", n ? "#d9a077" : "#c98d62"), c("Hair", "hair", "#21130e")]), c("Outfit", "outfit", t.couple[n].outfit), c(n ? "Dupatta" : "Turban", "accent", t.couple[n].accent)),
+      ...(n || ["rich", "env"].includes(t.enter) ? [] : [field("Turban", p, "turban", { type: "checkbox", checked: p.turban !== false }), field("Beard", p, "beard", { type: "checkbox", checked: !!p.beard })]),
+      t.fixed ? "" : photo(`Cartoon of the ${who.toLowerCase()}`, p, "photo", true));
   }
+  $("#duo").replaceChildren(t.solo || t.fixed ? "" : photo("One cartoon of both of you together", d, "duo", true));
   for (const [k, fields] of [["story", [["Title", "t", { maxLength: 80 }], ["What happened", "x", { tag: "textarea", rows: 3, maxLength: 500 }]]], ["schedule", [["Time", "time", { maxLength: 40 }], ["Event", "t", { maxLength: 80 }], ["Note", "x", { maxLength: 240 }]]]])
     $(`#${k}`).replaceChildren(...d[k].map((s, i) => el("div", { className: "item" }, ...fields.map(([l, key, p]) => field(l, s, key, p)), k === "story" ? photo("Photo", s) : "", el("button", { type: "button", textContent: "Remove", onclick: () => { d[k].splice(i, 1); draw(); changed(); } }))));
   form.elements.scratch.checked = !!d.scratch; form.elements.scratch.onchange = (e) => { d.scratch = e.target.checked; changed(); };
   for (const n of ["event", "emblem", "bless", "intro", "date", "venue", "address", "map", "rsvp", "note"]) { const i = form.elements[n]; i.value = d[n] ?? ""; i.oninput = () => { d[n] = i.value; changed(); }; }
 }
-let timer; const show = () => view.contentWindow?.postMessage({ f9invite: clean(d), keep: true }, location.origin);
+let timer; const show = () => view.contentWindow?.postMessage({ f9invite: clean(d), keep: true, mark: !inv?.paid }, location.origin);
 function changed() {
-  $("#links").hidden = true; clearTimeout(timer); timer = setTimeout(show, 350);
+  if (id) $("#save").textContent = "Save changes"; clearTimeout(timer); timer = setTimeout(show, 350);
   if (!id) try { localStorage.setItem("f9-invite", JSON.stringify(d)); } catch { /* a draft is only a convenience */ }
 }
 view.onload = () => setTimeout(show, 500);
 document.querySelectorAll("[data-add]").forEach((b) => { b.onclick = () => { d[b.dataset.add].push(b.dataset.add === "story" ? { t: "", x: "", photo: "" } : { time: "", t: "", x: "" }); draw(); changed(); }; });
 form.onsubmit = (e) => e.preventDefault();
 let base = "";
-const forGuest = (g) => slug ? `${base}?to=${encodeURIComponent(g)}` : `${base}&to=${encodeURIComponent(g)}`;
+const forGuest = (g) => `${base}?to=${encodeURIComponent(g)}`;
 function guests() {
   $("#list").replaceChildren(...$("#guests").value.split("\n").map((g) => g.trim()).filter(Boolean).slice(0, 500).map((g) => {
     const u = forGuest(g), copy = el("button", { type: "button", className: "mini", textContent: "Copy" }); copy.onclick = async () => { await navigator.clipboard.writeText(u); copy.textContent = "Copied"; };
@@ -61,18 +63,38 @@ function guests() {
   }));
 }
 $("#guests").oninput = guests;
-$("#save").onclick = async () => {
-  try {
-    if (id) { slug = (await api(`/api/invites/${id}`, "PUT", { data: clean(d) })).slug; base = `${location.origin}/i/${slug}`; say("Saved. Guests with the link see the new version."); }
-    else { base = `${location.origin}/invite.html#d=${await pack(d)}`; say("This link holds the whole invitation. If you change something, send the new link."); }
-    $("#link").value = base; $("#links").hidden = false; guests();
-  } catch (e) { say(e.message); }
-};
+// What the client sees under "Share it": locked with a price, or open with the links.
+function share() {
+  $("#links").hidden = !inv?.paid; $("#lock").hidden = !inv || inv.paid; if (!inv) return;
+  slug = inv.slug; base = `${location.origin}/i/${slug}`; $("#link").value = base; $("#see").href = base; guests();
+  $("#video").hidden = !THEMES[d.theme].env; $("#video a").href = base; $("#videoAsk").hidden = !!THEMES[d.theme].env;
+  const rupees = `₹${(inv.price / 100).toLocaleString("en-IN")}`, names = [d.a.name, d.b.name].filter(Boolean).join(" & "), claimed = inv.pay?.status === "claimed";
+  $("#lockText").textContent = claimed ? "We're checking your payment. The link opens as soon as it's confirmed." : `Your draft is saved and only you can see it. Pay ${inv.price ? rupees : "once"} to remove the preview text and get the link for your guests.`;
+  $("#pay").hidden = claimed || !inv.price; $("#pay").textContent = `Pay ${rupees} and unlock`; $("#ask").hidden = !!inv.price && !claimed;
+  $("#ask").href = `https://wa.me/919610600538?text=${encodeURIComponent(`Hi Mohit, my invitation for ${names} is ready (number ${id}, theme ${THEMES[d.theme].name}). Please tell me the price.`)}`;
+  $("#free").hidden = !inv.admin;
+}
+const reload = async () => { inv = await api(`/api/invites/${encodeURIComponent(id)}`); share(); show(); };
+async function save() {
+  if (id) { await api(`/api/invites/${id}`, "PUT", { data: clean(d) }); await reload(); $("#save").textContent = "Save changes"; return say(inv.paid ? "Saved. Guests with the link see the new version." : "Saved."); }
+  if (!cfg) { say("Opening your account. This can take a minute the first time."); location.href = `${APP}/make-invite.html?save=1#d=${await pack(d)}`; return; }
+  try { localStorage.setItem("f9-invite", JSON.stringify(d)); } catch { /* fine */ }
+  try { const r = await api("/api/invites", "POST", { data: clean(d) }); try { localStorage.removeItem("f9-invite"); } catch { /* fine */ } location.href = `/make-invite.html?id=${r.id}`; }
+  catch (e) { if (e.status !== 401) throw e; location.href = `/client?make=1#d=${await pack(d)}`; }
+}
+const busy = (b, f) => async () => { b.disabled = true; try { await f(); } catch (e) { say(e.message); } b.disabled = false; };
+$("#save").onclick = busy($("#save"), save);
+$("#pay").onclick = busy($("#pay"), async () => { await save(); await api(`/api/invites/${id}/order`, "POST"); location.href = "/client?tab=invites"; });
+$("#free").onclick = busy($("#free"), async () => { await api(`/api/invites/${id}`, "PUT", { data: clean(d), paid: true }); await reload(); say("Unlocked."); });
 $("#link").onclick = (e) => e.target.select();
 (async () => {
+  cfg = await fetch("/api/config").then((r) => (r.ok && r.headers.get("content-type")?.includes("json") ? r.json() : null)).catch(() => null); // null on the public site, which has no server
   if (id) {
-    try { const r = await api(`/api/invites/${encodeURIComponent(id)}`); d = clean(r.data); online = true; slug = r.slug; $("#save").textContent = "Save and get the link"; $("#rsvpBox").hidden = true; }
-    catch (e) { say(`${e.message} Open this page from your account.`); $("#save").disabled = true; }
-  } else try { const s = localStorage.getItem("f9-invite"); if (s) d = clean(JSON.parse(s)); } catch { /* start fresh */ }
-  draw(); show();
+    try { inv = await api(`/api/invites/${encodeURIComponent(id)}`); d = clean(inv.data); if (!THEMES[d.theme]) d.theme = "resham"; online = true; $("#rsvpBox").hidden = true; $("#save").textContent = "Save changes"; share(); }
+    catch (e) { if (e.status === 401) { location.replace(`/client?next=${encodeURIComponent(id)}`); return; } say(e.message); $("#save").disabled = true; }
+  } else try {
+    const h = new URLSearchParams(location.hash.slice(1)).get("d"), s = localStorage.getItem("f9-invite");
+    if (h) d = await unpack(h); else if (s && !Q.get("theme")) d = clean(JSON.parse(s)); if (!THEMES[d.theme]) d.theme = first;
+  } catch { /* start fresh */ }
+  draw(); show(); if (Q.get("save") && !id) $("#save").click();
 })();
