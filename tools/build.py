@@ -35,11 +35,13 @@ def render(items,src,out,base,portal=False,app=''):
         here=' class="here"' if cur in {f'{c[0]}.html' for c in CATS} else ''
         return f'''<header class="top"><a class="logo" href="index.html" aria-label="F9Art home"><img src="img/logo.png" alt="" width="40" height="40">F9Art</a>
     <button class="menu" aria-expanded="false" aria-controls="nav">Menu</button>
-    <nav id="nav" aria-label="Main">{a('index.html','Home')}<details class="drop"><summary{here}>Work</summary><div>{links}</div></details>{a('invitations.html','Invitations')}{a('about.html','About')}<a href="blog/index.html">Blog</a>{a('contact.html','Contact')}{login}<button class="cta" data-enquire="">Enquire now</button></nav></header>'''
+    <nav id="nav" aria-label="Main">{a('index.html','Home')}<details class="drop"><summary{here}>Work</summary><div>{links}</div></details>{a('invitations.html','Invitations')}{a('about.html','About')}<a href="blog/index.html">Blog</a>{a('contact.html','Contact')}{login}</nav></header>'''
     opts=''.join(f'<option value="{s}">{n}</option>' for s,n,_,_,_ in CATS)+'<option value="invitations">Invitation website</option><option value="other">Something else</option>'
+    from urllib.parse import quote
+    def order(what,service,label='Enquire now'):
+        return f'<p class="row"><button class="btn" data-enquire="{E(what)}" data-service="{service}">{label}</button><a class="btn wa" href="https://wa.me/{WA}?text={quote(f"Hi Mohit, I want to ask about: {what}.")}" target="_blank" rel="noopener">WhatsApp</a></p>'
     FOOT=f'''<footer><div><strong>F9Art by Mohit Sharma</strong><p>Video editor, motion graphics and VFX artist in Jaipur.</p></div>
     <div><a href="tel:+{WA}">+91 96106 00538</a><a href="mailto:{MAIL}">{MAIL}</a><a href="https://www.behance.net/mohitsharma111">Behance</a><a href="https://www.linkedin.com/in/mohit-sharma-792207189">LinkedIn</a></div><div><a href="about.html">About Mohit</a><a href="invitations.html">Invitation websites</a><a href="blog/index.html">Blog</a><a href="privacy.html">Privacy</a></div></footer>
-    <div class="float"><button data-enquire="">Enquire now</button><a class="wa" href="https://wa.me/{WA}?text=Hi%20Mohit%2C%20I%20saw%20your%20website%20and%20want%20to%20talk%20about%20a%20project." target="_blank" rel="noopener">WhatsApp</a></div>
     <dialog id="enquire" aria-labelledby="enqTitle"><form method="dialog"><button>Close</button></form><h2 id="enqTitle">Enquire now</h2><p id="enqAbout"></p>
     <form class="send"><label>Your name<input name="name" autocomplete="name" required maxlength="80"></label><label>Mobile number or email<input name="contact" required maxlength="200"></label><label>What do you need?<select name="service">{opts}</select></label><label>Date (optional)<input name="when" maxlength="80" placeholder="For example, 10 January"></label><label>Details<textarea name="details" rows="3" required maxlength="4000"></textarea></label>
     <p class="row"><button class="btn" value="wa">Send on WhatsApp</button><button class="btn ghost" value="mail">Send by email</button></p><p role="status"></p></form></dialog>
@@ -74,7 +76,7 @@ def render(items,src,out,base,portal=False,app=''):
     # category pages
     for s,name,_,head,intro in CATS:
         w=works[s]
-        hero=f'<section class="hero-cat"><div><h1>{head}</h1><p>{intro}</p><button class="btn" data-enquire="{name}" data-service="{s}">Enquire about {name.lower()}</button></div>'
+        hero=f'<section class="hero-cat"><div><h1>{head}</h1><p>{intro}</p>{order(name+" video editing",s)}</div>'
         hero+=f'<div class="stack">{loops(prev(s)[:3])}</div></section>' if prev(s) else '</section>'
         if w: grid=f'<section class="band"><h2>{len(w)} videos</h2><p>Tap any one to play it.</p><ul class="grid">{"".join(card(x) for x in w)}</ul></section>'
         else: grid='<section class="band"><h2>Samples on request</h2><p>Doctor interviews, hospital films and awareness reels: tell me what you need.</p></section>'
@@ -91,21 +93,22 @@ def render(items,src,out,base,portal=False,app=''):
      'Mohit Sharma edits wedding films, sports highlights, reels, motion graphics and 3D invitations in Jaipur.',
     f'''<section class="stage"><canvas id="ring" aria-label="Spinning 3D ring of work categories. Drag to turn, tap a screen to open it."></canvas>
     <div class="stage__copy"><h1>Spin through my work.</h1><p>I'm Mohit Sharma, video editor and motion graphics artist in Jaipur. Drag the ring, then tap a screen.</p>
-    <p class="row"><button class="btn" data-enquire="">Enquire now</button><a class="btn ghost" href="#shelves">Browse {total} videos</a></p></div></section>
+    <p class="row"><a class="btn" href="#shelves">Browse {total} videos</a><a class="btn ghost" href="invitations.html">See invitations</a></p></div></section>
     <ul class="chips">{''.join(f'<li><a href="{s}.html">{name}</a></li>' for s,name,_,_,_ in CATS)}</ul>
     <section class="facts"><p><b>6+</b> years editing</p><p><b>25 days</b> at the National Games, Goa 2023</p><p><b>{total}</b> videos to watch</p></section>
     <div id="shelves">{shelves}</div>
     <section class="promo"><div><h2>Your invitation, as a website</h2><p>Weddings, sangeet nights, birthdays and new homes. It greets every guest by name.</p><a class="btn" href="invitations.html">See all the themes</a></div></section>
     <section class="band"><h2>How it works</h2><ol class="steps">{''.join(f'<li><h3>{t}</h3><p>{x}</p></li>' for t,x in steps)}</ol></section>
-    <section class="band faq" id="faq"><h2>Questions people ask</h2>{''.join(f'<details><summary>{q}</summary><p>{x}</p></details>' for q,x in faqs)}<p class="row"><button class="btn" data-enquire="">Ask something else</button></p></section>
+    <section class="band faq" id="faq"><h2>Questions people ask</h2>{''.join(f'<details><summary>{q}</summary><p>{x}</p></details>' for q,x in faqs)}<p class="row"><a class="btn" href="contact.html">Ask something else</a></p></section>
     <script type="application/json" id="ringData">{ring}</script>''','\n<script type="module" src="js/ring.js"></script>',ld(biz)+ld({'@context':'https://schema.org','@type':'FAQPage','mainEntity':[{'@type':'Question','name':q,'acceptedAnswer':{'@type':'Answer','text':x}} for q,x in faqs]}))
     # invitations
     inv=[n for n in ['invite-1','invite-2','invite-3','invite-5','caricature-1','caricature-2'] if have(n)]
     wed=[x for x in works['weddings']]
-    themes=[('Weddings',[('mahal','Rang Mahal','Palace doors open onto a courtyard'),('genda','Genda Phool','A curtain of marigolds and a haldi mandap'),('jheel','Jheel Mahal','The couple arrives by boat at dusk'),('marusthal','Taaron Ki Raat','Desert dunes, a tent and sky lanterns'),('bagh','Bargad Bagh','A flower swing on a banyan tree'),('kamal','Kamal Sarovar','Lotus petals over a morning pond'),('girja','White Chapel','A church wedding under stained glass'),('nikah','Noor Mahal','A Nikah with carved lattice and a crescent moon'),('anand','Phulkari Khet','An Anand Karaj in a mustard field'),('kovil','Kovil','A Muhurtham with a temple tower and brass lamps')]),
+    themes=[('Premium weddings',[('resham','Resham','Untie the ribbon and the satin parts onto a lake at dusk'),('makhmal','Makhmal','Break the gold seal, then scratch the card to find the date'),('baori','Baori','Light one lamp and the whole stepwell glows'),('safar','Shaadi Ki Sawari','Ride a flower-covered auto past every event'),('kitaab','Kahani','A storybook that stands up in 3D')]),
+     ('Weddings',[('mahal','Rang Mahal','Palace doors open onto a courtyard'),('genda','Genda Phool','A curtain of marigolds and a haldi mandap'),('jheel','Jheel Mahal','The couple arrives by boat at dusk'),('marusthal','Taaron Ki Raat','Desert dunes, a tent and sky lanterns'),('bagh','Bargad Bagh','A flower swing on a banyan tree'),('kamal','Kamal Sarovar','Lotus petals over a morning pond'),('girja','White Chapel','A church wedding under stained glass'),('nikah','Noor Mahal','A Nikah with carved lattice and a crescent moon'),('anand','Phulkari Khet','An Anand Karaj in a mustard field'),('kovil','Kovil','A Muhurtham with a temple tower and brass lamps')]),
      ('Wedding events',[('sangeet','Sangeet Raat','Dhol, spotlights and a dance floor')]),
      ('Birthdays, babies and new homes',[('janamdin','Balloon Bash','A birthday with bunting and cake'),('palna','Chanda Mama','A baby shower or naming ceremony'),('griha','Naya Ghar','A Griha Pravesh with toran and rangoli')])]
-    tile=lambda k,n,d:f'<li><a href="invite.html?theme={k}" target="_blank"><img src="img/invites/{k}.jpg" alt="{n} invitation theme" width="390" height="780" loading="lazy"><b>{n}</b></a><p>{d}</p><button class="order" data-enquire="{n} invitation" data-service="invitations">Enquire now</button></li>'
+    tile=lambda k,n,d:f'<li><a href="invite.html?theme={k}" target="_blank"><img src="img/invites/{k}.jpg" alt="{n} invitation theme" width="390" height="780" loading="lazy"><b>{n}</b></a><p>{d}</p>{order(n+" invitation","invitations")}</li>'
     page('invitations.html','Interactive invitation websites for weddings and birthdays | F9Art','Invitation websites that greet each guest by name, with your events, map and replies. Themes for weddings, sangeet, birthdays, naming ceremonies and Griha Pravesh.',
     f'''<section class="band"><h1>An invitation your guests can open</h1><p>Send one link. It greets each guest by name, opens with a scene made for the occasion, then shows the events, the map and a way to reply. Tap any theme to try it.</p>
     {''.join(f'<h2 class="group">{g}</h2><ul class="themes-list">'+''.join(tile(*t) for t in ts)+'</ul>' for g,ts in themes)}</section>
@@ -126,7 +129,7 @@ def render(items,src,out,base,portal=False,app=''):
     <p class="row"><button class="btn" value="wa">Send on WhatsApp</button><button class="btn ghost" value="mail">Send by email</button></p></form></section>''')
     tools=['Premiere Pro','After Effects','DaVinci Resolve','Photoshop','Illustrator','Adobe Animate']
     page('about.html','About Mohit Sharma, video editor in Jaipur | F9Art','Mohit Sharma is a video editor, motion graphics and VFX artist in Jaipur with 6+ years of experience.',
-    f'''<section class="hero-cat"><div><h1>Hi, I'm Mohit</h1><p>I'm a video editor, motion graphics and VFX artist from Jaipur. For more than six years I've edited for brands, events, sport and weddings.</p><p>My work covers 2D and 3D animation, compositing, day-to-night shots and colour grading.</p><button class="btn" data-enquire="">Enquire now</button></div><div class="stack">{loops(['jewel','games','jungle'])}</div></section>
+    f'''<section class="hero-cat"><div><h1>Hi, I'm Mohit</h1><p>I'm a video editor, motion graphics and VFX artist from Jaipur. For more than six years I've edited for brands, events, sport and weddings.</p><p>My work covers 2D and 3D animation, compositing, day-to-night shots and colour grading.</p><a class="btn" href="contact.html">Contact me</a></div><div class="stack">{loops(['jewel','games','jungle'])}</div></section>
     <section class="band"><h2>Where I've worked</h2><ul class="career"><li><b>Now</b><span>Apex Hospitals, corporate office</span></li><li><b>2023</b><span>37th National Games, Goa: senior video editor and motion graphics artist for 25 days</span></li><li><b>2023</b><span>Rajasthan Gramin Olympic Khel</span></li><li><b>2021 to 2023</b><span>Envelop: video editor and animation artist</span></li><li><b>2018 to 2020</b><span>Sharp Shooter Films: video editor and animation artist</span></li></ul></section>
     <section class="band"><h2>Tools I use every day</h2><ul class="chips left">{''.join(f'<li><span>{t}</span></li>' for t in tools)}</ul></section>''')
     page('privacy.html','Privacy | F9Art','What F9Art keeps when you send an enquiry, open an account or reply to an invitation.',

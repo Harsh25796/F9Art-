@@ -48,3 +48,5 @@ Then open http://localhost:8000.
 - Its environment: `DATABASE_URL` (from Neon), `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `PUBLIC_URL` (the static site) and, for the "Publish changes" button, `PUBLIC_DEPLOY_HOOK` (the static site's deploy hook).
 - Static site: build command `python3 tools/build.py`, environment `APP_URL` = the web service's address.
 - Limits: the server sleeps after 15 quiet minutes and takes about a minute to wake. Videos must be Google Drive links.
+
+Premium invitation themes (satin, velvet, stepwell, auto ride, pop-up book) are drawn in `js/invite-rich.js`.

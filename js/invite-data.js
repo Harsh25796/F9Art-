@@ -28,7 +28,7 @@ export function clean(d = {}) {
     date: /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(d.date) ? d.date : "", venue: str(d.venue, 120), address: str(d.address, 200), map: d.map ? url(d.map) : "",
     story: list(d.story).slice(0, 8).map((s) => ({ t: str(s?.t, 80), x: str(s?.x, 500), photo: s?.photo ? url(s.photo) : "" })),
     schedule: list(d.schedule).slice(0, 12).map((s) => ({ time: str(s?.time, 40), t: str(s?.t, 80), x: str(s?.x, 240) })),
-    note: str(d.note, 300), rsvp: str(d.rsvp, 20).replace(/\D/g, ""),
+    note: str(d.note, 300), scratch: d.scratch === true, rsvp: str(d.rsvp, 20).replace(/\D/g, ""),
   };
 }
 const pipe = async (bytes, s) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(s)).arrayBuffer());
