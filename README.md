@@ -64,3 +64,12 @@ Each post is one file in `data/blog/`: a line of details (title, description, da
 ## Sign-in and order messages
 
 Admin, Settings, "Sign-in and messages" switches these on: email codes and order emails (through your own Gmail with a small Apps Script) and Google. Without them, people sign in with a password. When a payment is marked as paid, or Razorpay confirms it, the invitation link opens and the client and the studio each get one email.
+
+## Replacing pictures and clips
+Admin, "Pictures and clips": every ring clip, page-top clip, logo, invitation tile and blog thumbnail has a Replace button. Admin, "Videos": "Replace or edit" on every video. Changes are kept in the database. The studio site serves them straight away, and the public site reads them from `/api/media`, so no rebuild is needed. The ring order is `RING` in `tools/build.py`.
+
+## 3D envelopes
+Ordered on `invitations.html`, unlocked by payment (price: "3D card or envelope"). The MP4, GIF and PDF are made in the client's browser by `js/envelope-files.js`; the link is the normal invitation link.
+
+## Emails to clients
+Welcome, enquiry thank-you, project started, edit ready, payment request, payment being checked, order confirmed, delivered. All in `app/main.py` under "letters to clients". Each kind has a daily cap, because Gmail allows about 100 emails a day.

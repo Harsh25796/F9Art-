@@ -155,3 +155,12 @@ Object.assign(THEMES, {
 });
 for (const t of Object.values(THEMES)) { t.sample ??= {}; t.tier ??= "classic"; }
 THEMES.sangeet.kind = "Wedding functions"; for (const k of ["janamdin", "palna", "griha"]) THEMES[k].kind = "Other celebrations";
+// An envelope invitation can use any of the ten envelope styles. The page below it takes matching colours.
+const PAPER = { marigold: ["#5f2406", "#a8480c"], ivory: ["#2f4a38", "#8a4558"], blush: ["#5c1c30", "#a63a58"], cloud: ["#3f3570", "#6a4aa0"], home: ["#5f2a12", "#a03c20"], diwali: ["#2f1458", "#8a3a10"], royal: ["#4a0f1c", "#8d1a39"], midnight: ["#1c2458", "#3a469c"], balloon: ["#1d3f7a", "#c92f48"], opening: ["#123f44", "#8a5a10"] };
+export const ENV_STYLES = { royal: "Royal Rajwada", marigold: "Marigold mandap", midnight: "Midnight stars", ivory: "Ivory garden", blush: "Blush hearts", balloon: "Balloon party", cloud: "Sleepy moon", home: "Toran at the door", opening: "Grand opening", diwali: "Diya night" };
+const BG = { marigold: "#3d1602", ivory: "#1f2b22", blush: "#4a1a2c", cloud: "#4a4a8a", home: "#5a2210", diwali: "#1c0a3c", royal: "#3a0715", midnight: "#070b2c", balloon: "#1f5fb0", opening: "#0f3f44" };
+export function styled(d) {
+  const t = THEMES[d.theme] || THEMES.mahal, k = d.env in PAPER ? d.env : ""; if (!t.env || !k || k === t.env) return t;
+  return { ...t, env: k, c: { ...t.c, bg: BG[k], deep: BG[k], ink: PAPER[k][0], accent: PAPER[k][1], paper: "#fffaf3" } };
+}
+export const cardOf = (d) => { const t = styled(d), w = d.date ? new Date(d.date) : null, day = w && !isNaN(w) ? w.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : ""; return { style: t.env, card: { top: d.intro, one: d.a.name, two: t.solo ? "" : d.b.name, mid: d.a.parents && t.solo ? d.a.parents : `invite you to their ${d.event}`, date: d.scratch ? "Save the date" : day, venue: d.venue, font: t.font } }; };

@@ -10,6 +10,7 @@ from pathlib import Path
 import httpx, jwt
 from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
@@ -30,16 +31,19 @@ DEPLOY_HOOK = env("PUBLIC_DEPLOY_HOOK", "")  # rebuilds the public site after ed
 SECURE = SITE_URL.startswith("https://")
 GOOGLE = env("GOOGLE_CLIENT_ID", "")
 RZP_ID, RZP_SECRET, RZP_HOOK = env("RAZORPAY_KEY_ID", ""), env("RAZORPAY_KEY_SECRET", ""), env("RAZORPAY_WEBHOOK_SECRET", "")
+MAX_CLIP = 8 << 20
 MAX_VIDEO, MAX_IMAGE, DAY = int(env("MAX_VIDEO_MB", "300")) << 20, 15 << 20, 86400
 Image.MAX_IMAGE_PIXELS = 60_000_000
 SERVICES = [c[0] for c in build.CATS]
 STAGES = ["Received", "Planning", "Editing", "Review", "Delivered"]
 
+SEEDS = json.loads((ROOT / "data/works.json").read_text())
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, name TEXT NOT NULL, email TEXT UNIQUE, phone TEXT UNIQUE, pw TEXT, google TEXT UNIQUE, apple TEXT UNIQUE, admin INTEGER DEFAULT 0, created INTEGER, email_ok INTEGER DEFAULT 0, phone_ok INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE, expires INTEGER);
 CREATE TABLE IF NOT EXISTS resets(token TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE, expires INTEGER);
-CREATE TABLE IF NOT EXISTS works(id INTEGER PRIMARY KEY, title TEXT, cat TEXT, drive TEXT, file TEXT, thumb TEXT, hidden INTEGER DEFAULT 0, pos INTEGER);
+CREATE TABLE IF NOT EXISTS works(id INTEGER PRIMARY KEY, title TEXT, cat TEXT, drive TEXT, file TEXT, thumb TEXT, hidden INTEGER DEFAULT 0, pos INTEGER, seed TEXT);
 CREATE TABLE IF NOT EXISTS enquiries(id INTEGER PRIMARY KEY, name TEXT, contact TEXT, service TEXT, due TEXT, details TEXT, status TEXT DEFAULT 'new', created INTEGER);
 CREATE TABLE IF NOT EXISTS projects(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE, title TEXT, service TEXT, stage TEXT, due TEXT, created INTEGER);
 CREATE TABLE IF NOT EXISTS versions(id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects ON DELETE CASCADE, label TEXT, drive TEXT, file TEXT, status TEXT DEFAULT 'waiting', created INTEGER);
@@ -50,6 +54,7 @@ CREATE TABLE IF NOT EXISTS rsvps(id INTEGER PRIMARY KEY, invite_id INTEGER NOT N
 CREATE TABLE IF NOT EXISTS pictures(name TEXT PRIMARY KEY, data BYTEA);
 CREATE TABLE IF NOT EXISTS codes(dest TEXT PRIMARY KEY, hash TEXT, expires INTEGER, tries INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS counts(k TEXT PRIMARY KEY, n INTEGER);
+CREATE TABLE IF NOT EXISTS media(path TEXT PRIMARY KEY, src TEXT, poster TEXT);
 CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT);
 """
 
@@ -119,6 +124,7 @@ async def life(_):
     for table, cols, then in (  # columns that databases from earlier versions don't have yet
         ("invites", ["paid INTEGER DEFAULT 0", "pay_id INTEGER"], "UPDATE invites SET paid=1"),  # what was already shared stays open
         ("users", ["email_ok INTEGER DEFAULT 0", "phone_ok INTEGER DEFAULT 0"], "UPDATE users SET email_ok=1 WHERE google IS NOT NULL OR apple IS NOT NULL"),
+        ("works", ["seed TEXT"], "UPDATE works SET seed=drive"),  # which video of data/works.json this one started as
         ("payments", ["told INTEGER DEFAULT 0"], "UPDATE payments SET told=1 WHERE status='paid'"),
     ):
         try:
@@ -130,17 +136,25 @@ async def life(_):
                     c.execute(f"ALTER TABLE {table} ADD COLUMN {col}")
                 c.execute(then)
     with db() as c:
+        c.execute(f"UPDATE works SET seed=NULL WHERE seed NOT IN ({','.join('?' * len(SEEDS))})", [w["drive"] for w in SEEDS])
         c.execute("DELETE FROM settings WHERE k IN ('sms_key','apple')")
     with db() as c:
         if not c.execute("SELECT 1 FROM settings WHERE k='seeded'").fetchone():
-            for i, w in enumerate(json.loads((ROOT / "data/works.json").read_text())):
-                c.execute("INSERT INTO works(title,cat,drive,thumb,pos) VALUES(?,?,?,?,?)", (w["title"], w["cat"], w["drive"], w["thumb"], i))
+            for i, w in enumerate(SEEDS):
+                c.execute("INSERT INTO works(title,cat,drive,thumb,pos,seed) VALUES(?,?,?,?,?,?)", (w["title"], w["cat"], w["drive"], w["thumb"], i, w["drive"]))
             c.execute("INSERT INTO settings VALUES('seeded','1')")
+            c.execute("INSERT INTO settings VALUES('healthcare','1')")
+        if not c.execute("SELECT 1 FROM settings WHERE k='healthcare'").fetchone():  # sites set up before these videos were added
+            for i, w in enumerate(SEEDS):
+                if w["cat"] == "healthcare" and not c.execute("SELECT 1 FROM works WHERE drive=?", (w["drive"],)).fetchone():
+                    c.execute("INSERT INTO works(title,cat,drive,thumb,pos,seed) VALUES(?,?,?,?,?,?)", (w["title"], w["cat"], w["drive"], w["thumb"], i, w["drive"]))
+            c.execute("INSERT INTO settings VALUES('healthcare','1')")
         email, pw = norm_email(env("ADMIN_EMAIL")), env("ADMIN_PASSWORD", "")
         if email and not c.execute("SELECT 1 FROM users WHERE admin=1").fetchone():
             if len(pw) < 12:
                 raise RuntimeError("ADMIN_PASSWORD must have at least 12 characters")
             c.execute("INSERT INTO users(name,email,pw,admin,created) VALUES('F9Art',?,?,1,?)", (email, hash_pw(pw), now()))
+    load_media()
     rebuild()
     yield
 
@@ -164,7 +178,17 @@ async def guard(req: Request, nxt):
             size = -1
         if size < 0 or size > ((MAX_VIDEO + (1 << 20)) if big else 256 << 10):
             return JSONResponse({"detail": "That is too large to send."}, 413)
-    res = await nxt(req)
+    name = MEDIA.get(req.url.path.lstrip("/")) if req.method in ("GET", "HEAD") else None
+    if name:  # the studio replaced this picture or clip in the admin page
+        try:
+            res = await run_in_threadpool(uploaded, name)
+            res.headers["Cache-Control"] = "no-cache"
+        except HTTPException:
+            res = await nxt(req)
+    else:
+        res = await nxt(req)
+    if req.method == "GET" and (req.url.path == "/api/media" or req.url.path.startswith("/uploads/")):
+        res.headers["Access-Control-Allow-Origin"] = "*"  # public pictures, so the public site can show them too
     if outside:
         res.headers["Access-Control-Allow-Origin"] = PUBLIC_URL
         res.headers["Vary"] = "Origin"
@@ -175,7 +199,7 @@ async def guard(req: Request, nxt):
         res.headers["Strict-Transport-Security"] = "max-age=31536000"
     if req.url.path.startswith("/api/"):
         res.headers["Cache-Control"] = "no-store"
-    elif req.url.path.startswith(("/blog", "/css/", "/js/")):
+    elif req.url.path.startswith(("/blog", "/css/", "/js/", "/img/", "/media/works/")):
         res.headers["Cache-Control"] = "no-cache"  # keep a copy, but ask if it changed before showing it
     return res
 
@@ -231,20 +255,76 @@ def spend(k, most):
         raise HTTPException(429, "Too many codes were sent today. Use your password or message us on WhatsApp.")
 
 
+def room(k, most):
+    """False once today's share of Gmail's daily limit is used up, so order emails always have space."""
+    try:
+        spend(k, most)
+        return True
+    except HTTPException:
+        return False
+
+
+# ---------- letters to clients ----------
+CLIENT = f"{SITE_URL}/client"
+
+
+def welcome(uid):
+    with db() as c:
+        u = dict(c.execute("SELECT name,email,email_ok FROM users WHERE id=?", (uid,)).fetchone())
+        studio = studio_email(c)
+    if u["email"] and u["email_ok"] and room("welcome", 8):
+        send_mail(u["email"], "Welcome to F9Art", [f"Hi {first(u['name'])},", "I'm Mohit, the editor behind F9Art. Thank you for making an account, it's good to have you here.", "Your account is where we'll work together. When I send you an edit, you can watch it there, leave notes and approve it. If you're here for an invitation, pick a theme and try it with your own names first. That part is free.", "If you'd rather just talk it through, send me a WhatsApp message. I read every one myself."], ("Open my account", CLIENT))
+    if room("joined", 5):
+        send_mail(studio, f"New client account: {u['name']}", [f"{u['name']} made an account ({u['email'] or 'mobile number only'})."], ("Open admin", f"{SITE_URL}/admin"), sign=False)
+
+
+def thank_enquiry(b):
+    """The person gets a thank-you, the studio gets the details."""
+    with db() as c:
+        studio = studio_email(c)
+    to = b.contact.strip() if re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", b.contact.strip()) else ""
+    if to and room("thanks", 8):
+        send_mail(to, "Thank you for writing to F9Art", [f"Hi {first(b.name)},", "Thank you for telling me about your project. I've got your message and I'll go through it properly.", "You'll hear from me within 24 hours with a price and a date. If you have a reference video, photos or footage you like, reply to this email with a link and I'll look at that too.", "If it's urgent, WhatsApp is the quickest way to reach me."])
+    if room("enquiry", 12):
+        send_mail(studio, f"New enquiry from {b.name}: {b.service or 'not sure yet'}", [f"{b.name}, {b.contact or 'no contact given'}", *([f"Needed by: {b.due}"] if b.due else []), *b.details.split("\n")], ("Open admin", f"{SITE_URL}/admin"), sign=False)
+
+
+def tell_client(pid, kind, extra=""):
+    """A short letter when something happens on a project."""
+    with db() as c:
+        p = c.execute("SELECT j.title,j.due,j.service,u.name,u.email,u.email_ok FROM projects j JOIN users u ON u.id=j.user_id WHERE j.id=?", (pid,)).fetchone()
+    if not p or not p["email"] or not p["email_ok"] or not room("project", 12):
+        return
+    t = p["title"]
+    subject, lines, link = {
+        "started": (f"We've started on {t}", [f"Thank you for choosing F9Art for {t}. Your project is open in your account now, so you can see where it stands at any time.", "I'll write to you when the first edit is ready to watch. If you have more footage, photos or a song in mind, send them over on WhatsApp."], "See my project"),
+        "edit": (f"{extra} of {t} is ready to watch", [f"{extra} of {t} is ready. Have a look when you get a quiet ten minutes, with the sound on.", "If you'd like something changed, write it next to the moment in the video. If you're happy with it, press Approve and I'll prepare the final files."], "Watch the edit"),
+        "bill": (f"Payment request for {t}", [f"I've added a payment request for {t}: {extra}.", "You can pay by UPI from your account. Once you've paid, enter the UPI reference there and I'll confirm it."], "See the payment"),
+        "delivered": (f"{t} is delivered. Thank you!", [f"Your final files for {t} are ready. Thank you for trusting me with it, I enjoyed working on this one.", "Please download them and keep a copy somewhere safe. If you post the video, tag me, I'd love to see it out in the world. And if you were happy with the work, a line or two on WhatsApp that I can share with other clients would mean a lot."], "Open my project"),
+    }[kind]
+    send_mail(p["email"], subject, [f"Hi {first(p['name'])},", *lines], (link, CLIENT))
+
 def post_mail(url, key, to, subject, text, body):
     r = httpx.post(url, json={"key": key, "to": to, "subject": subject, "text": text, "html": body}, timeout=40, follow_redirects=True)
     return r.status_code == 200 and r.headers.get("content-type", "").startswith("application/json") and r.json().get("ok") is True
 
 
-def send_mail(to, subject, lines, link=None):
-    """Sends through the studio's own Gmail (see Settings in the admin page). Returns whether it went."""
+def first(name):
+    """The name to greet someone by. "Dr. Anil Sharma" and "A" stay whole."""
+    w = re.sub(r"[^\w .'-]", "", name or "").split()
+    return " ".join(w[:2] if w and (w[0].endswith(".") or len(w[0]) < 3) else w[:1])[:40] or "there"
+
+
+def send_mail(to, subject, lines, link=None, sign=True):
+    """Sends through the studio's own Gmail (see Settings in the admin page). Returns whether it went. Letters to clients are signed by Mohit."""
     with db() as c:
         url, key = setting(c, "mail_url"), setting(c, "mail_key")
     if not url or not to:
         return False
     e = html.escape
-    text = "\n\n".join(lines + ([f"{link[0]}: {link[1]}"] if link else []) + ["F9Art, Jaipur"])
-    body = '<div style="font:16px/1.6 Arial,sans-serif;color:#14183f;max-width:34rem">' + "".join(f"<p>{e(x)}</p>" for x in lines) + (f'<p><a href="{e(link[1])}" style="background:#fda400;color:#070a2a;padding:11px 20px;border-radius:99px;text-decoration:none;font-weight:bold">{e(link[0])}</a></p><p style="font-size:13px;color:#555b86">{e(link[1])}</p>' if link else "") + '<p style="color:#555b86">F9Art, Jaipur</p></div>'
+    end = ["Warm regards,", "Mohit Sharma", "F9Art, Jaipur", f"WhatsApp: +{build.WA[:2]} {build.WA[2:7]} {build.WA[7:]}"] if sign else ["F9Art website"]
+    text = "\n\n".join(lines + ([f"{link[0]}: {link[1]}"] if link else []) + ["\n".join(end)])
+    body = '<div style="font:16px/1.6 Arial,sans-serif;color:#14183f;max-width:34rem">' + "".join(f"<p>{e(x)}</p>" for x in lines) + (f'<p><a href="{e(link[1])}" style="background:#fda400;color:#070a2a;padding:11px 20px;border-radius:99px;text-decoration:none;font-weight:bold">{e(link[0])}</a></p><p style="font-size:13px;color:#555b86">{e(link[1])}</p>' if link else "") + '<p style="margin-top:28px">' + "<br>".join(map(e, end)) + "</p></div>"
     try:
         return post_mail(url, key, to, re.sub(r"[\r\n]+", " ", subject), text, body)
     except (httpx.HTTPError, ValueError):
@@ -321,7 +401,7 @@ def get_me(u=Depends(user)):
 
 
 @app.post("/api/join")
-def join(b: Join, req: Request, res: Response):
+def join(b: Join, req: Request, res: Response, later: BackgroundTasks):
     limit(("join", ip(req)), 10, 3600)
     email, phone = norm_email(b.email), norm_phone(b.phone)
     if not email and not phone:
@@ -334,7 +414,8 @@ def join(b: Join, req: Request, res: Response):
             uid = c.execute("INSERT INTO users(name,email,phone,pw,created) VALUES(?,?,?,?,?)", (b.name.strip(), email, phone, pw, now())).lastrowid
         except store.DUPLICATE:
             raise HTTPException(409, "That email or mobile number already has an account. Sign in instead.")
-        return sign_in(c, res, uid)
+        later.add_task(welcome, uid)
+        return sign_in(c, res, uid) | {"new": True}
 
 
 @app.post("/api/login")
@@ -383,7 +464,7 @@ def verify(kind, token):
 
 
 @app.post("/api/login/{kind}")
-def login_with(kind: str, b: Token, req: Request, res: Response):
+def login_with(kind: str, b: Token, req: Request, res: Response, later: BackgroundTasks):
     if kind not in PROVIDERS:
         raise HTTPException(404)
     limit(("sso", ip(req)), 30, 900)
@@ -410,7 +491,9 @@ def login_with(kind: str, b: Token, req: Request, res: Response):
             c.execute("UPDATE users SET email_ok=1 WHERE id=?", (u["id"],))
             return sign_in(c, res, u["id"])
         name = (p.get("name") or b.name or (email or "Client").split("@")[0])[:80]
-        return sign_in(c, res, c.execute(f"INSERT INTO users(name,email,{kind},created,email_ok) VALUES(?,?,?,?,?)", (name, email, p["sub"], now(), int(bool(email)))).lastrowid)
+        uid = c.execute(f"INSERT INTO users(name,email,{kind},created,email_ok) VALUES(?,?,?,?,?)", (name, email, p["sub"], now(), int(bool(email)))).lastrowid
+        later.add_task(welcome, uid)
+        return sign_in(c, res, uid) | {"new": True}
 
 
 @app.put("/api/me")
@@ -458,12 +541,12 @@ def send_code(why, to, req):
     limit(("code", to), 1, 40)
     if not one("mail_url"):
         raise HTTPException(409, "Codes aren't set up yet. Use your password, or message us on WhatsApp.")
-    spend("email", 70)  # leaves room in Gmail's daily limit for order emails
+    spend("email", 40)  # leaves room in Gmail's daily limit for order emails
     code = f"{secrets.randbelow(10**6):06d}"
     with db() as c:
         c.execute("DELETE FROM codes WHERE expires<?", (now(),))
         c.execute("INSERT INTO codes VALUES(?,?,?,0) ON CONFLICT(dest) DO UPDATE SET hash=excluded.hash,expires=excluded.expires,tries=0", (f"{why}:{to}", sha(f"{to}:{code}"), now() + 600))
-    if not send_mail(to, f"{code} is your F9Art code", [f"Your code is {code}.", "It works for 10 minutes. If you didn't ask for it, ignore this email and don't share the code with anyone."]):
+    if not send_mail(to, f"{code} is your F9Art code", [f"Your F9Art code is {code}. Type it on the page you have open. It works for the next 10 minutes.", "Didn't ask for this? Then you can ignore it, nothing will change on your account. Please don't share the code with anyone."], sign=False):
         raise HTTPException(502, "The code didn't send. Try again in a minute, or use your password.")
 
 
@@ -492,7 +575,7 @@ def ask_code(b: Where, req: Request):
 
 
 @app.post("/api/code/verify")
-def login_code(b: Code, req: Request, res: Response):
+def login_code(b: Code, req: Request, res: Response, later: BackgroundTasks):
     """Signs in, creates the account, or (with a password) sets a new password. The code proves who owns the address."""
     limit(("verify", ip(req)), 40, 900)
     email = need_email(b.to)
@@ -514,7 +597,9 @@ def login_code(b: Code, req: Request, res: Response):
         if b.password:
             c.execute("UPDATE users SET pw=? WHERE id=?", (hash_pw(b.password), uid))
             c.execute("DELETE FROM sessions WHERE user_id=?", (uid,))
-        return sign_in(c, res, uid) | {"cleared": cleared}
+        if not u:
+            later.add_task(welcome, uid)
+        return sign_in(c, res, uid) | {"cleared": cleared, "new": not u}
 
 
 @app.post("/api/me/code")
@@ -607,6 +692,23 @@ def upload_video(file: UploadFile = File(), private: bool = Form(False), u=Depen
     with open((PRIV if private else PUB) / name, "wb") as out:
         shutil.copyfileobj(file.file, out, 1 << 20)
     return {"file": name}
+
+
+@app.post("/api/upload/clip")
+def upload_clip(file: UploadFile = File(), u=Depends(admin)):
+    """A short silent loop for the ring and the page tops. Small enough to keep in the database."""
+    raw = file.file.read(MAX_CLIP + 1)
+    ext = ".webm" if raw[:4] == b"\x1aE\xdf\xa3" else ".mp4" if raw[4:8] == b"ftyp" else None
+    if not ext:
+        raise HTTPException(400, "Use an MP4, MOV or WebM video.")
+    if len(raw) > MAX_CLIP:
+        raise HTTPException(413, "That clip is over 8 MB. Choose a shorter part.")
+    name = secrets.token_hex(12) + ext
+    (PUB / name).write_bytes(raw)
+    if DB_URL:
+        with db() as c:
+            c.execute("INSERT INTO pictures VALUES(?,?)", (name, raw))
+    return {"url": "/uploads/" + name}
 
 
 def drop(folder, name):
@@ -706,6 +808,67 @@ def public_works():
         return rows(c.execute("SELECT title,cat,drive,thumb FROM works WHERE hidden=0 AND drive IS NOT NULL ORDER BY pos,id"))
 
 
+# ---------- replaced pictures and clips ----------
+MEDIA = {}  # path on the site -> uploaded file shown in its place
+
+
+def load_media():
+    with db() as c:
+        new = {}
+        for r in rows(c.execute("SELECT * FROM media")):
+            new[r["path"]] = r["src"].removeprefix("/uploads/")
+            if r["poster"]:
+                new[r["path"].removesuffix(".mp4") + ".jpg"] = r["poster"].removeprefix("/uploads/")
+    MEDIA.clear()
+    MEDIA.update(new)
+
+
+class Swap(BaseModel):
+    path: str = Field(max_length=200)
+    src: str = Field("", max_length=60)
+    poster: str = Field("", max_length=60)
+
+
+@app.get("/api/admin/media")
+def media(_=Depends(admin)):
+    with db() as c:
+        old = {r["path"]: r for r in rows(c.execute("SELECT * FROM media"))}
+    return [{"group": g, "items": [x | {"now": old.get(x["path"])} for x in xs]} for g, xs in build.slots(ROOT)]
+
+
+@app.put("/api/admin/media")
+def swap_media(b: Swap, _=Depends(admin)):
+    """An empty `src` puts the original back."""
+    if b.path not in {x["path"] for _, xs in build.slots(ROOT) for x in xs}:
+        raise HTTPException(404, "That picture isn't on the site.")
+    clip = b.path.endswith(".mp4")
+    pic = r"/uploads/[0-9a-f]{24}\.(jpg|png)"
+    if b.src and (not re.fullmatch(r"/uploads/[0-9a-f]{24}\.(mp4|webm)" if clip else pic, b.src) or clip and not re.fullmatch(pic, b.poster)):
+        raise HTTPException(400, "Upload it again.")
+    with db() as c:
+        old = c.execute("SELECT src,poster FROM media WHERE path=?", (b.path,)).fetchone()
+        c.execute("DELETE FROM media WHERE path=?", (b.path,))
+        if b.src:
+            c.execute("INSERT INTO media VALUES(?,?,?)", (b.path, b.src, b.poster if clip else ""))
+    for x in (old["src"], old["poster"]) if old else ():
+        if x and x not in (b.src, b.poster):
+            drop(PUB, x.removeprefix("/uploads/"))
+    load_media()
+    return {"ok": True}
+
+
+@app.get("/api/media")
+def public_media():
+    """Everything changed in the admin page, so the separate public site can show it without being rebuilt."""
+    with db() as c:
+        now_ = rows(c.execute("SELECT title,cat,drive,thumb,seed,hidden FROM works WHERE drive IS NOT NULL ORDER BY pos,id"))
+        price = prices(c)
+    show = {w["seed"]: w for w in now_ if w["seed"] and not w["hidden"]}
+    out = lambda w: {k: w[k] for k in ("title", "cat", "drive", "thumb")}
+    changed = {s["drive"]: out(show[s["drive"]]) if s["drive"] in show else None for s in SEEDS if s["drive"] not in show or out(show[s["drive"]]) != out(s)}
+    return {"files": {k: "/uploads/" + v for k, v in MEDIA.items()}, "works": changed, "added": [out(w) for w in now_ if not w["seed"] and not w["hidden"]], "prices": price}
+
+
 @app.post("/api/admin/publish")
 def publish(u=Depends(admin)):
     if not DEPLOY_HOOK:
@@ -728,10 +891,11 @@ class Enquiry(BaseModel):
 
 
 @app.post("/api/enquiries")
-def enquire(b: Enquiry, req: Request):
+def enquire(b: Enquiry, req: Request, later: BackgroundTasks):
     limit(("enq", ip(req)), 6, 3600)
     with db() as c:
         c.execute("INSERT INTO enquiries(name,contact,service,due,details,created) VALUES(?,?,?,?,?,?)", (b.name, b.contact, b.service, b.due, b.details, now()))
+    later.add_task(thank_enquiry, b)
     return {"ok": True}
 
 
@@ -848,22 +1012,26 @@ def project(i: int, u=Depends(user)):
 
 
 @app.post("/api/admin/projects")
-def add_project(b: Project, _=Depends(admin)):
+def add_project(b: Project, later: BackgroundTasks, _=Depends(admin)):
     if b.stage not in STAGES:
         raise HTTPException(400)
     with db() as c:
         if not c.execute("SELECT 1 FROM users WHERE id=? AND admin=0", (b.user_id,)).fetchone():
             raise HTTPException(400, "Choose a client.")
-        return {"id": c.execute("INSERT INTO projects(user_id,title,service,stage,due,created) VALUES(?,?,?,?,?,?)", (b.user_id, b.title, b.service, b.stage, b.due, now())).lastrowid}
+        i = c.execute("INSERT INTO projects(user_id,title,service,stage,due,created) VALUES(?,?,?,?,?,?)", (b.user_id, b.title, b.service, b.stage, b.due, now())).lastrowid
+    later.add_task(tell_client, i, "started")
+    return {"id": i}
 
 
 @app.put("/api/admin/projects/{i}")
-def put_project(i: int, b: Project, u=Depends(admin)):
+def put_project(i: int, b: Project, later: BackgroundTasks, u=Depends(admin)):
     if b.stage not in STAGES:
         raise HTTPException(400)
     with db() as c:
-        project_for(c, i, u)
+        was = project_for(c, i, u)["stage"]
         c.execute("UPDATE projects SET title=?,service=?,stage=?,due=? WHERE id=?", (b.title, b.service, b.stage, b.due, i))
+    if b.stage == "Delivered" and was != "Delivered":
+        later.add_task(tell_client, i, "delivered")
     return {"ok": True}
 
 
@@ -886,7 +1054,7 @@ class Version(BaseModel):
 
 
 @app.post("/api/admin/projects/{i}/versions")
-def add_version(i: int, b: Version, u=Depends(admin)):
+def add_version(i: int, b: Version, later: BackgroundTasks, u=Depends(admin)):
     d, f = drive_id(b.drive), file_name(b.file, PRIV)
     if not d and not f:
         raise HTTPException(400, "Add a Drive link or upload the edit.")
@@ -894,6 +1062,7 @@ def add_version(i: int, b: Version, u=Depends(admin)):
         project_for(c, i, u)
         c.execute("INSERT INTO versions(project_id,label,drive,file,created) VALUES(?,?,?,?,?)", (i, b.label, d, f, now()))
         c.execute("UPDATE projects SET stage='Review' WHERE id=?", (i,))
+    later.add_task(tell_client, i, "edit", b.label)
     return {"ok": True}
 
 
@@ -912,7 +1081,7 @@ def add_note(i: int, b: Note, u=Depends(user)):
 
 
 @app.post("/api/versions/{i}/decide")
-def decide(i: int, b: Status, u=Depends(user)):
+def decide(i: int, b: Status, later: BackgroundTasks, u=Depends(user)):
     if b.status not in ("approved", "changes"):
         raise HTTPException(400)
     with db() as c:
@@ -925,6 +1094,9 @@ def decide(i: int, b: Status, u=Depends(user)):
             raise HTTPException(400, "Add a note first, so we know what to change.")
         c.execute("UPDATE versions SET status=? WHERE id=?", (b.status, i))
         c.execute("UPDATE projects SET stage=? WHERE id=?", ("Editing" if b.status == "changes" else "Review", v["project_id"]))
+        title, studio = c.execute("SELECT title FROM projects WHERE id=?", (v["project_id"],)).fetchone()[0], studio_email(c)
+    if room("studio", 5):
+        later.add_task(send_mail, studio, f"{u['name']} {'approved' if b.status == 'approved' else 'asked for changes on'} {v['label']} of {title}", ["Open the project to see their notes." if b.status == "changes" else "You can prepare the final files."], ("Open admin", f"{SITE_URL}/admin"), False)
     return {"ok": True}
 
 
@@ -953,7 +1125,7 @@ def studio_email(c):
 
 def order_of(c, i):
     p = c.execute("SELECT p.*,j.user_id,j.title AS project FROM payments p JOIN projects j ON j.id=p.project_id WHERE p.id=?", (i,)).fetchone()
-    return p and (dict(p), dict(c.execute("SELECT name,email,phone FROM users WHERE id=?", (p["user_id"],)).fetchone()), [dict(r) for r in c.execute("SELECT id,slug FROM invites WHERE pay_id=?", (i,))])
+    return p and (dict(p), dict(c.execute("SELECT name,email,phone FROM users WHERE id=?", (p["user_id"],)).fetchone()), [{"id": r["id"], "slug": r["slug"], "envelope": json.loads(r["data"]).get("theme") in build.ENVELOPES} for r in c.execute("SELECT id,slug,data FROM invites WHERE pay_id=?", (i,))])
 
 
 def confirm_order(i):
@@ -963,20 +1135,25 @@ def confirm_order(i):
             return
         p, u, inv = order_of(c, i)
         studio = studio_email(c)
-    lines = [f"Hi {u['name']},", f"Thank you. We received your payment and your order {order_no(i)} is confirmed.", f"{p['title']}: {rupees(p['paise'])}, paid by {p['method'] or 'UPI'}."]
+    lines = [f"Hi {first(u['name'])},", f"Thank you so much. Your payment of {rupees(p['paise'])} has reached me and your order {order_no(i)} is confirmed ({p['title']}, paid by {p['method'] or 'UPI'})."]
     if inv:
-        lines += [f"Your invitation is open. This is the link for your guests: {SITE_URL}/i/{inv[0]['slug']}", "To send a separate link with each guest's name, open the invitation below and paste your guest list. You can still change the time, venue and notes there."]
-    link = ("Open my invitation" if inv else "Open my project", f"{SITE_URL}/make-invite.html?id={inv[0]['id']}" if inv else f"{SITE_URL}/client")
-    ok = send_mail(u["email"], f"Order {order_no(i)} confirmed", lines, link)
-    send_mail(studio, f"Paid: {p['title']}, {rupees(p['paise'])}", [f"{u['name']} ({u['email'] or u['phone'] or 'no contact saved'}) paid {rupees(p['paise'])} for {p['title']}. Order {order_no(i)}.", "The client has the confirmation by email." if ok else "The confirmation could not be emailed to the client. Send it on WhatsApp from the admin page."], ("Open admin", f"{SITE_URL}/admin"))
+        lines += [f"Your invitation is open now. This is the link for your guests: {SITE_URL}/i/{inv[0]['slug']}", "To greet each guest by name, open the invitation below and paste your guest list. You'll get a separate link for everyone. If the time or venue changes later, edit it there and the same link stays up to date."]
+        if inv[0]["envelope"]:
+            lines += ["You'll also find your envelope there as an MP4 video, a GIF and a PDF, ready to download."]
+        lines += ["My best wishes to you and your family for the big day."]
+    else:
+        lines += ["I'll carry on with your project and write to you as soon as there's something to see."]
+    link = ("Open my invitation" if inv else "Open my project", f"{SITE_URL}/make-invite.html?id={inv[0]['id']}" if inv else CLIENT)
+    ok = send_mail(u["email"], f"Thank you! Order {order_no(i)} is confirmed", lines, link)
+    send_mail(studio, f"Paid: {p['title']}, {rupees(p['paise'])}", [f"{u['name']} ({u['email'] or u['phone'] or 'no contact saved'}) paid {rupees(p['paise'])} for {p['title']}. Order {order_no(i)}.", "The client has the confirmation by email." if ok else "The confirmation could not be emailed to the client. Send it on WhatsApp from the admin page."], ("Open admin", f"{SITE_URL}/admin"), sign=False)
 
 
 def tell_claim(i):
     with db() as c:
         p, u, _ = order_of(c, i)
         studio = studio_email(c)
-    send_mail(studio, f"Check your bank: {rupees(p['paise'])} from {u['name']}", [f"{u['name']} says they paid {rupees(p['paise'])} by UPI for {p['title']}.", f"UPI reference: {p['ref']}. Order {order_no(i)}.", "When the money is in your account, press Mark as paid. That confirms the order and opens the client's link."], ("Open admin", f"{SITE_URL}/admin"))
-    send_mail(u["email"], f"Order {order_no(i)}: we're checking your payment", [f"Hi {u['name']},", f"We have your UPI reference {p['ref']} for {p['title']}. As soon as we see the payment, we'll confirm your order by email."], ("See my order", f"{SITE_URL}/client"))
+    send_mail(studio, f"Check your bank: {rupees(p['paise'])} from {u['name']}", [f"{u['name']} says they paid {rupees(p['paise'])} by UPI for {p['title']}.", f"UPI reference: {p['ref']}. Order {order_no(i)}.", "When the money is in your account, press Mark as paid. That confirms the order and opens the client's link."], ("Open admin", f"{SITE_URL}/admin"), sign=False)
+    send_mail(u["email"], f"Thank you, I'm checking your payment for order {order_no(i)}", [f"Hi {first(u['name'])},", f"Thank you for the payment of {rupees(p['paise'])} for {p['title']}. I have your UPI reference, {p['ref']}.", "I check these by hand against my bank, so please give me a little time. You'll get another email the moment it's confirmed. There's nothing more you need to do."], ("See my order", CLIENT))
 
 
 class Bill(BaseModel):
@@ -985,10 +1162,11 @@ class Bill(BaseModel):
 
 
 @app.post("/api/admin/projects/{i}/payments")
-def add_payment(i: int, b: Bill, u=Depends(admin)):
+def add_payment(i: int, b: Bill, later: BackgroundTasks, u=Depends(admin)):
     with db() as c:
         project_for(c, i, u)
         c.execute("INSERT INTO payments(project_id,title,paise,created) VALUES(?,?,?,?)", (i, b.title, max(100, round(b.rupees * 100)), now()))
+    later.add_task(tell_client, i, "bill", f"{b.title}, {rupees(max(100, round(b.rupees * 100)))}")
     return {"ok": True}
 
 
@@ -1164,7 +1342,7 @@ def put_settings(b: Settings, _=Depends(admin)):
 @app.post("/api/admin/test-mail")
 def test_mail(u=Depends(admin)):
     limit(("test-mail", u["id"]), 10, 3600)
-    if not send_mail(u["email"], "F9Art email works", ["This is a test. Your site can now send login codes and order confirmations."]):
+    if not send_mail(u["email"], "F9Art email works", ["This is a test. Your site can now send login codes, thank-you letters and order confirmations."], sign=False):
         raise HTTPException(502, "It didn't send. Check that the web app is deployed with access set to Anyone, then paste its newest link.")
     return {"ok": True, "to": u["email"]}
 

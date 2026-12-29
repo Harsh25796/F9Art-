@@ -1,7 +1,7 @@
 // The invitation website a guest opens. Data comes from /i/<code> (server) or from the link itself.
 import { THEMES, EMBLEMS, groom, bride, boat, swing } from "./invite-art.js";
 import * as X from "./invite-rich.js";
-import "./invite-more.js";
+import { styled, cardOf } from "./invite-more.js";
 import { tune } from "./tune.js";
 import { starter, clean, unpack } from "./invite-data.js";
 const app = document.getElementById("app"), still = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -9,16 +9,16 @@ const E = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<"
 const q = new URLSearchParams(location.search), h = new URLSearchParams(location.hash.slice(1));
 const slug = (location.pathname.match(/^\/i\/([\w-]+)$/) || [])[1];
 const guest = (h.get("to") || q.get("to") || "").slice(0, 60);
-let sound = null, preview = !!h.get("d"), paidOwner = false, gen = 0; // gen stops old timers when the maker redraws the preview
+let sound = null, preview = !!h.get("d"), gen = 0; // gen stops old timers when the maker redraws the preview
 
 async function load() {
-  if (slug) { const r = await fetch(`/api/invites/public/${slug}`); if (!r.ok) throw 0; const j = await r.json(); preview = !!j.preview; paidOwner = !!j.owner; return clean(j.data); }
+  if (slug) { const r = await fetch(`/api/invites/public/${slug}`); if (!r.ok) throw 0; const j = await r.json(); preview = !!j.preview; return clean(j.data); }
   if (h.get("d")) return unpack(h.get("d"));
   const k = q.get("theme") in THEMES ? q.get("theme") : "mahal"; return clean(starter(k, THEMES[k]));
 }
 function render(d) {
   const mine = ++gen, live = () => mine === gen;
-  const t = THEMES[d.theme] || THEMES.mahal, r = document.documentElement.style;
+  const t = styled(d), r = document.documentElement.style;
   for (const [k, v] of Object.entries(t.c)) r.setProperty(`--${k}`, v);
   r.setProperty("--font", `"${t.font}"`);
   const pic = (p, i, cls) => p.photo ? `<img class="who pic ${cls}" alt="" src="${E(p.photo)}">` : (i ? bride : groom)({ ...t.couple[i], ...Object.fromEntries(Object.entries(p).filter(([, v]) => v !== "")) }).replace('class="who', `class="who ${cls}`);
@@ -73,7 +73,7 @@ function render(d) {
     e.preventDefault(); const f = Object.fromEntries(new FormData(form)), say = form.querySelector("[role=status]");
     if (slug) {
       const r = await fetch(`/api/invites/public/${slug}/rsvp`, { method: "POST", headers: { "Content-Type": "application/json", "X-F9": "1" }, body: JSON.stringify({ ...f, count: +f.count, coming: f.coming === "yes" }) }).catch(() => null);
-      say.textContent = r?.ok ? "Thank you. The family has your reply." : "That didn't send. Please try again.";
+      say.textContent = r?.ok ? f.coming === "yes" ? `Thank you, ${f.name}! The family knows you're coming.` : `Thank you for telling us, ${f.name}. You'll be missed.` : "That didn't send. Please try again.";
     } else open(`https://wa.me/${d.rsvp}?text=${encodeURIComponent(`${f.name}: ${f.coming === "yes" ? `Yes, ${f.count} coming` : "Sorry, can't make it"}. ${f.msg}`)}`, "_blank", "noopener");
   };
   if (d.scratch && ok) document.fonts.load(`40px "${t.font}"`).finally(() => live() && scratch());
@@ -110,14 +110,10 @@ function stage(d, t, names, day, live) {
   sc.innerHTML = `<div class="back"></div>${inside}<div class="title"><p class="names">${names}</p>${day ? `<p class="dt">${E(day)}</p>` : ""}</div><p class="cue"><a href="#card">Scroll to read</a></p>${t.pop || t.env ? "" : X.openerHTML(k)}${t.pop ? `<div class="cover">${X.cover(t.cover)}</div>` : ""}<div class="welcome">${hello}<button class="seal key" aria-label="${say}">${key}</button><p class="hint">${say}</p></div>`;
   if (t.cover) sc.querySelector(".hello").style.color = t.cover[2];
   if (!t.pop && !t.env) { const c = X.paint(k); sc.querySelector(".back").append(c); if (k === "baori" && still) X.lightLamps(sc, c, true); else if (k === "baori") sc.querySelector(".key").addEventListener("click", () => setTimeout(() => X.lightLamps(sc, c), 350)); X.dress(sc, k); }
-  if (t.env) import("./envelope3d.js").then(({ envelope }) => { if (!live()) return; const env = envelope(sc.querySelector(".env3"), () => ({ style: t.env, card: { top: d.intro, one: d.a.name, two: t.solo ? "" : d.b.name, mid: d.a.parents && t.solo ? d.a.parents : `invite you to their ${d.event}`, date: d.scratch ? "Save the date" : day, venue: d.venue, font: t.font } }), { alive: live }); sc.querySelector(".key").addEventListener("click", () => env?.toggle(true)); if (document.body.classList.contains("open")) env?.toggle(true); if (env && paidOwner && !preview) videoButton(env); });
+  if (t.env) import("./envelope3d.js").then(({ envelope }) => { if (!live()) return; const env = envelope(sc.querySelector(".env3"), () => cardOf(d), { alive: live }); sc.querySelector(".key").addEventListener("click", () => env?.toggle(true)); if (document.body.classList.contains("open")) env?.toggle(true); });
   if (k === "safar") ride(d, pal, live);
   else X.trims(k, t).then((x) => { if (live()) { app.style.setProperty("--tex", x.tex); app.style.setProperty("--corner", x.corner); } });
   if (t.pop && !still) sc.onpointermove = (e) => { const r = sc.getBoundingClientRect(); sc.style.setProperty("--px", ((e.clientX - r.left) / r.width - .5).toFixed(3)); };
-}
-function videoButton(env) { // only the owner of an unlocked invitation sees this
-  const b = Object.assign(document.createElement("button"), { className: "btn vid", textContent: "Save as video" }); document.body.append(b);
-  b.onclick = async () => { b.disabled = true; try { const f = await env.record("", (n) => { b.textContent = `Making the video, ${n}%`; }); const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(f), download: f.name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 20000); b.textContent = f.name.endsWith("webm") ? "Saved as WebM. Use Chrome or Safari for MP4" : "Save as video"; } catch (e) { b.textContent = e.message; } b.disabled = false; };
 }
 // A preview is for looking, not sending: the words sit across every screen.
 function mark() { document.getElementById("mark")?.remove(); if (!preview) return; document.body.insertAdjacentHTML("beforeend", `<div id="mark" aria-hidden="true">${"<span>Preview by F9Art</span>".repeat(24)}</div>`); }

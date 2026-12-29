@@ -1,7 +1,7 @@
 // Fill in an invitation and watch it change. Anyone can try it; the preview carries "Preview by F9Art".
 // Saving happens in the client's account (?id=5). The link for guests unlocks after payment.
 import { THEMES } from "./invite-art.js";
-import "./invite-more.js"; // adds the premium and 3D themes
+import { ENV_STYLES } from "./invite-more.js"; // also adds the premium and 3D themes
 import { starter, clean, pack, unpack } from "./invite-data.js";
 const $ = (s) => document.querySelector(s), form = $("#f"), view = $("#view"), Q = new URLSearchParams(location.search), id = Q.get("id"), APP = document.querySelector("meta[name=f9-app]").content;
 const first = THEMES[Q.get("theme")] ? Q.get("theme") : "resham";
@@ -31,12 +31,12 @@ function draw() {
 const kinds = [...new Set(Object.values(THEMES).map((t) => t.kind))];
   $("#themes").replaceChildren(...kinds.flatMap((kind) => [el("p", { className: "kind", textContent: kind }), ...Object.entries(THEMES).filter(([, t]) => t.kind === kind).map(([k, t]) => { const i = el("input", { type: "radio", name: "theme", value: k, checked: d.theme === k }); i.onchange = () => { switchTo(k); draw(); changed(); }; return el("label", {}, i, el("span", { textContent: t.name })); })]));
   const t = THEMES[d.theme] || THEMES.mahal;
-  $("#b").hidden = !!t.solo;
+  $("#b").hidden = !!t.solo; $("#envStyle").replaceChildren(...(t.env ? [el("label", {}, "Envelope style", (() => { const s = el("select", {}, ...Object.entries(ENV_STYLES).map(([k, n]) => el("option", { value: k, textContent: n }))); s.value = d.env || t.env; s.onchange = () => { d.env = s.value; changed(); }; return s; })())] : []));
   for (const [k, n, who] of [["a", 0, "Groom"], ["b", 1, "Bride"]]) {
     if (t.solo) { if (!n) $("#a").replaceChildren(field("Who is it for?", d.a, "name", { maxLength: 40 }), field("Line under the name", d.a, "parents", { tag: "textarea", rows: 2, maxLength: 160 }), t.fixed ? "" : photo("Your own cartoon or picture", d.a, "photo", true)); continue; }
     const p = d[k], c = (l, key, def) => { const x = field(l, p, key, { type: "color" }); x.lastChild.value = p[key] || def; return x; };
     $(`#${k}`).replaceChildren(field(`${who}'s name`, p, "name", { maxLength: 40 }), field("Parents", p, "parents", { tag: "textarea", rows: 2, maxLength: 160 }),
-      el("div", { className: "sw" }, ...(["rich", "env"].includes(t.enter) ? [] : [c("Skin", "skin", n ? "#d9a077" : "#c98d62"), c("Hair", "hair", "#21130e")]), c("Outfit", "outfit", t.couple[n].outfit), c(n ? "Dupatta" : "Turban", "accent", t.couple[n].accent)),
+      t.env ? "" : el("div", { className: "sw" }, ...(["rich", "env"].includes(t.enter) ? [] : [c("Skin", "skin", n ? "#d9a077" : "#c98d62"), c("Hair", "hair", "#21130e")]), c("Outfit", "outfit", t.couple[n].outfit), c(n ? "Dupatta" : "Turban", "accent", t.couple[n].accent)),
       ...(n || ["rich", "env"].includes(t.enter) ? [] : [field("Turban", p, "turban", { type: "checkbox", checked: p.turban !== false }), field("Beard", p, "beard", { type: "checkbox", checked: !!p.beard })]),
       t.fixed ? "" : photo(`Cartoon of the ${who.toLowerCase()}`, p, "photo", true));
   }
@@ -67,9 +67,9 @@ $("#guests").oninput = guests;
 function share() {
   $("#links").hidden = !inv?.paid; $("#lock").hidden = !inv || inv.paid; if (!inv) return;
   slug = inv.slug; base = `${location.origin}/i/${slug}`; $("#link").value = base; $("#see").href = base; guests();
-  $("#video").hidden = !THEMES[d.theme].env; $("#video a").href = base; $("#videoAsk").hidden = !!THEMES[d.theme].env;
+  $("#video").hidden = !THEMES[d.theme].env; $("#videoAsk").hidden = !!THEMES[d.theme].env;
   const rupees = `₹${(inv.price / 100).toLocaleString("en-IN")}`, names = [d.a.name, d.b.name].filter(Boolean).join(" & "), claimed = inv.pay?.status === "claimed";
-  $("#lockText").textContent = claimed ? "We're checking your payment. The link opens as soon as it's confirmed." : `Your draft is saved and only you can see it. Pay ${inv.price ? rupees : "once"} to remove the preview text and get the link for your guests.`;
+  $("#lockText").textContent = claimed ? "We're checking your payment. The link opens as soon as it's confirmed." : `Your draft is saved and only you can see it. Pay ${inv.price ? rupees : "once"} to ${THEMES[d.theme].env ? "remove the preview text and unlock the MP4 video, GIF, PDF and interactive link" : "remove the preview text and get the link for your guests"}.`;
   $("#pay").hidden = claimed || !inv.price; $("#pay").textContent = `Pay ${rupees} and unlock`; $("#ask").hidden = !!inv.price && !claimed;
   $("#ask").href = `https://wa.me/919610600538?text=${encodeURIComponent(`Hi Mohit, my invitation for ${names} is ready (number ${id}, theme ${THEMES[d.theme].name}). Please tell me the price.`)}`;
   $("#free").hidden = !inv.admin;
@@ -87,6 +87,16 @@ $("#save").onclick = busy($("#save"), save);
 $("#pay").onclick = busy($("#pay"), async () => { await save(); await api(`/api/invites/${id}/order`, "POST"); location.href = "/client?tab=invites"; });
 $("#free").onclick = busy($("#free"), async () => { await api(`/api/invites/${id}`, "PUT", { data: clean(d), paid: true }); await reload(); say("Unlocked."); });
 $("#link").onclick = (e) => e.target.select();
+// The files are made on this device, only for an invitation the server says is paid for.
+document.querySelectorAll("[data-file]").forEach((b) => { const word = b.textContent; b.onclick = async () => {
+  const all = document.querySelectorAll("[data-file]"), told = $("#fileSay"); all.forEach((x) => { x.disabled = true; }); told.textContent = "Keep this page open while we make your file.";
+  try {
+    const now = await api(`/api/invites/${encodeURIComponent(id)}`); if (!now.paid) throw Error("This opens after payment.");
+    const F = await import("./envelope-files.js"), up = (n) => { b.textContent = `${word}, ${n}%`; }, x = clean(now.data), file = b.dataset.file === "pdf" ? await F.pdf(x, `${location.origin}/i/${now.slug}`, up) : await F[b.dataset.file](x, up);
+    F.save(file); told.textContent = file.name.endsWith("webm") ? "Saved, but this browser makes WebM instead of MP4. Open this page in Chrome or Safari for an MP4." : "Saved to your downloads. Thank you for choosing us, and we hope your guests love it.";
+  } catch (e) { told.textContent = e.message; }
+  b.textContent = word; all.forEach((x) => { x.disabled = false; });
+}; });
 (async () => {
   cfg = await fetch("/api/config").then((r) => (r.ok && r.headers.get("content-type")?.includes("json") ? r.json() : null)).catch(() => null); // null on the public site, which has no server
   if (id) {

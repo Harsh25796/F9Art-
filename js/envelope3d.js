@@ -120,10 +120,9 @@ export function envelope(canvas, get, { changed, alive } = {}) {
   new ResizeObserver(resize).observe(canvas); resize();
   const ease = (x) => x < .5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2, clamp = (x) => Math.max(0, Math.min(1, x));
   let last = 0, after = null;
-  renderer.setAnimationLoop((now) => {
-    if (alive && !alive()) { renderer.setAnimationLoop(null); renderer.dispose(); return; }
-    const dt = Math.min(.05, (now - last) / 1000); last = now;
-    p = still ? +open : clamp(p + (open ? dt : -dt) / 2.2);
+  let filming = false;
+  const step = (now, dt) => {
+    p = still && !filming ? +open : clamp(p + (open ? dt : -dt) / 2.2);
     const a = ease(clamp(p / .35)), b = ease(clamp((p - .3) / .35)), c = ease(clamp((p - .62) / .38));
     flap.rotation.x = -Math.PI * .96 * a;
     flap.position.z = a > .5 ? -.02 : .06;
@@ -133,12 +132,24 @@ export function envelope(canvas, get, { changed, alive } = {}) {
     card.visible = p > .2;
     pack.position.y = -.5 * b + .5 * c;
     pack.rotation.set(rx, ry + (still || down || open ? 0 : Math.sin(now / 1600) * .12), 0);
-    if (!still) {
+    if (!still || filming) {
       for (let i = 0; i < N; i++) { pos[i * 3 + 1] -= dt * (.35 + (i % 5) * .08); pos[i * 3] += Math.sin(now / 900 + i) * .002; if (pos[i * 3 + 1] < -6) pos[i * 3 + 1] = 6; }
       geo.attributes.position.needsUpdate = true;
     }
-    renderer.render(scene, camera); after?.(now);
+    renderer.render(scene, camera);
+  };
+  renderer.setAnimationLoop((now) => {
+    if (alive && !alive()) { renderer.setAnimationLoop(null); renderer.dispose(); return; }
+    if (filming) return;
+    const dt = Math.min(.05, (now - last) / 1000); last = now;
+    step(now, dt); after?.(now);
   });
+  // Steps through the opening one frame at a time, for the GIF and the PDF. `each` gets the drawn canvas and the frame number.
+  const film = async (W, H, fps, secs, each, opens = .8) => {
+    const ratio = renderer.getPixelRatio(); filming = true; renderer.setPixelRatio(1); size = [W, H]; rx = ry = 0; toggle(false); p = 0; resize();
+    try { for (let i = 0; i < fps * secs; i++) { const s = i / fps; if (s >= opens && !open) toggle(true); step(s * 1000, 1 / fps); await each(renderer.domElement, i); } }
+    finally { filming = false; size = null; renderer.setPixelRatio(ratio); resize(); }
+  };
   // Records the envelope opening as a tall phone video. `mark` writes a preview line across every frame.
   const record = (mark, say = () => {}) => new Promise((ok, no) => {
     const type = ["video/mp4;codecs=avc1.42E01F,mp4a.40.2", "video/mp4;codecs=avc1.42E01F", "video/mp4", "video/webm;codecs=vp9", "video/webm"].find((x) => window.MediaRecorder?.isTypeSupported(x));
@@ -154,9 +165,9 @@ export function envelope(canvas, get, { changed, alive } = {}) {
     after = (now) => {
       t0 ||= now; const s = (now - t0) / 1000; g.drawImage(renderer.domElement, 0, 0, W, H); if (s > 1.6 && s < 2 && !open) toggle(true); if (s > 5) ry = Math.sin((s - 5) * .9) * .22;
       if (mark) { g.save(); g.fillStyle = "rgba(255,255,255,.5)"; g.strokeStyle = "rgba(0,0,0,.35)"; g.lineWidth = 3; g.font = "600 62px Hind, sans-serif"; g.textAlign = "center"; g.translate(W / 2, H / 2); g.rotate(-.5); for (let y = -900; y <= 900; y += 300) { g.strokeText(mark, 0, y); g.fillText(mark, 0, y); } g.restore(); }
-      say(Math.min(100, Math.round(s / 12 * 100))); if (s >= 12 && rec.state === "recording") rec.stop();
+      say(Math.min(99, Math.round(s / 12 * 100))); if (s >= 12 && rec.state === "recording") rec.stop();
     };
     rec.start(500);
   });
-  return { toggle, paint, record };
+  return { toggle, paint, record, film };
 }

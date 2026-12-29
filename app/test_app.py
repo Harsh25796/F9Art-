@@ -347,3 +347,44 @@ def test_settings_twice(admin):
     for upi in ("one@okbank", "two@okbank"):
         assert admin.put("/api/admin/settings", json={"upi": upi}).status_code == 200
     assert admin.get("/api/config").json()["upi"] == "two@okbank"
+
+
+def test_replaced_media(base, admin):
+    pub, png = person(), io.BytesIO()
+    Image.new("RGB", (30, 20), "red").save(png, "PNG")
+    pic = lambda: admin.post("/api/upload/image", files={"file": ("a.png", png.getvalue())}).json()["url"]
+    slots = {x["path"] for g in admin.get("/api/admin/media").json() for x in g["items"]}
+    assert {"img/logo.png", "media/works/jungle.mp4", "img/invites/resham.jpg"} <= slots
+    assert person(name="Media", email="media@example.com").get("/api/admin/media").status_code == 403
+    before, a = pub.get("/img/invites/resham.jpg").content, pic()
+    assert admin.put("/api/admin/media", json={"path": "app/main.py", "src": a}).status_code == 404
+    assert admin.put("/api/admin/media", json={"path": "img/invites/resham.jpg", "src": "/uploads/../x.jpg"}).status_code == 400
+    assert admin.put("/api/admin/media", json={"path": "img/invites/resham.jpg", "src": a}).status_code == 200
+    assert pub.get("/img/invites/resham.jpg").content == pub.get(a).content != before
+    r = pub.get("/api/media")
+    assert r.json()["files"] == {"img/invites/resham.jpg": a} and r.headers["access-control-allow-origin"] == "*"
+    clip = admin.post("/api/upload/clip", files={"file": ("c.mp4", b"\0\0\0\x18ftypmp42" + b"v" * 900)}).json()["url"]
+    assert admin.post("/api/upload/clip", files={"file": ("c.mp4", b"\0\0\0\x18ftypmp42" + b"v" * (9 << 20))}).status_code == 413
+    assert admin.put("/api/admin/media", json={"path": "media/works/jungle.mp4", "src": clip}).status_code == 400  # needs its still picture
+    assert admin.put("/api/admin/media", json={"path": "media/works/jungle.mp4", "src": clip, "poster": pic()}).status_code == 200
+    assert pub.get("/media/works/jungle.mp4", headers={"Range": "bytes=0-9"}).status_code == 206
+    for p in ("img/invites/resham.jpg", "media/works/jungle.mp4"):
+        admin.put("/api/admin/media", json={"path": p})
+    assert pub.get("/img/invites/resham.jpg").content == before and pub.get(a).status_code == 404 and pub.get("/api/media").json()["files"] == {}
+
+
+def test_public_site_sees_edits(base, admin):
+    w = next(x for x in admin.get("/api/admin/works").json() if x["cat"] == "healthcare")
+    admin.put(f"/api/admin/works/{w['id']}", json={**w, "title": "New name", "file": "", "hidden": False})
+    assert person().get("/api/media").json()["works"][w["seed"]]["title"] == "New name"
+    admin.put(f"/api/admin/works/{w['id']}", json={**w, "file": "", "hidden": True})
+    assert person().get("/api/media").json()["works"][w["seed"]] is None
+    admin.put(f"/api/admin/works/{w['id']}", json={**w, "file": "", "hidden": False})
+
+
+def test_letters(base, admin, post):
+    """Welcome, thank-you and project emails go to people who confirmed their address, signed by Mohit."""
+    person().post("/api/enquiries", json={"name": "Neha Gupta", "contact": "neha@example.com", "service": "Weddings", "details": "A film"})
+    got = [x for x in post if x[0] == "neha@example.com"]
+    assert len(got) == 1 and "Hi Neha," in str(got) and "Mohit Sharma" in str(got)
+    assert m.first("Dr. Anil Sharma") == "Dr. Anil" and m.first("  ") == "there" and "<" not in m.first("<b>x")
