@@ -192,6 +192,11 @@ def test_private_paths(base):
         assert base.get(p).status_code == 200, p
 
 
+def test_updates_show_at_once(base):
+    for p in ("/", "/blog/index.html", "/css/site.css", "/js/site.js"):
+        assert base.get(p).headers["cache-control"] == "no-cache", p
+
+
 def test_invites(base, admin):
     a, b = person(name="K", email="k@example.com"), person(name="L", email="l@example.com")
     d = {"a": {"name": "Aarav\"><script>x"}, "b": {"name": "Meera"}, "theme": "mahal"}

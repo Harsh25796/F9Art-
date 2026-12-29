@@ -166,6 +166,8 @@ async def guard(req: Request, nxt):
         res.headers["Strict-Transport-Security"] = "max-age=31536000"
     if req.url.path.startswith("/api/"):
         res.headers["Cache-Control"] = "no-store"
+    elif req.url.path.startswith(("/blog", "/css/", "/js/")):
+        res.headers["Cache-Control"] = "no-cache"  # keep a copy, but ask if it changed before showing it
     return res
 
 
