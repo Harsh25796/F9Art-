@@ -3,8 +3,8 @@
 Data lives in one folder (DATA_DIR): a SQLite database, uploaded files and the generated gallery pages.
 Settings come from environment variables; see .env.example.
 """
-import hashlib, hmac, json, os, re, secrets, shutil, sqlite3, sys, threading, time
-from contextlib import asynccontextmanager, contextmanager
+import hashlib, hmac, json, os, re, secrets, shutil, sys, threading, time
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx, jwt
@@ -16,12 +16,17 @@ from pydantic import BaseModel, Field
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
+sys.path.insert(0, str(ROOT / "app"))
 import build  # noqa: E402
+import store  # noqa: E402
 
 env = os.environ.get
 DATA = Path(env("DATA_DIR", ROOT / "var")).resolve()
 PUB, PRIV, PAGES = DATA / "public", DATA / "private", DATA / "pages"
-SITE_URL = env("SITE_URL", "http://localhost:8080").rstrip("/")
+DB_URL = env("DATABASE_URL", "")  # set on free hosting, where files on the server do not last
+SITE_URL = (env("SITE_URL") or env("RENDER_EXTERNAL_URL") or "http://localhost:8080").rstrip("/")
+PUBLIC_URL = env("PUBLIC_URL", "").rstrip("/")  # the separate public site, if there is one
+DEPLOY_HOOK = env("PUBLIC_DEPLOY_HOOK", "")  # rebuilds the public site after edits
 SECURE = SITE_URL.startswith("https://")
 GOOGLE, APPLE = env("GOOGLE_CLIENT_ID", ""), env("APPLE_CLIENT_ID", "")
 RZP_ID, RZP_SECRET, RZP_HOOK = env("RAZORPAY_KEY_ID", ""), env("RAZORPAY_KEY_SECRET", ""), env("RAZORPAY_WEBHOOK_SECRET", "")
@@ -42,22 +47,12 @@ CREATE TABLE IF NOT EXISTS notes(id INTEGER PRIMARY KEY, version_id INTEGER NOT 
 CREATE TABLE IF NOT EXISTS payments(id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects ON DELETE CASCADE, title TEXT, paise INTEGER, status TEXT DEFAULT 'due', method TEXT, ref TEXT, rzp_order TEXT UNIQUE, rzp_payment TEXT, created INTEGER, paid INTEGER);
 CREATE TABLE IF NOT EXISTS invites(id INTEGER PRIMARY KEY, slug TEXT UNIQUE, user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE, data TEXT, live INTEGER DEFAULT 1, created INTEGER);
 CREATE TABLE IF NOT EXISTS rsvps(id INTEGER PRIMARY KEY, invite_id INTEGER NOT NULL REFERENCES invites ON DELETE CASCADE, name TEXT, count INTEGER, coming INTEGER, msg TEXT, created INTEGER);
+CREATE TABLE IF NOT EXISTS pictures(name TEXT PRIMARY KEY, data BYTEA);
 CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT);
 """
 
 
-@contextmanager
-def db():
-    con = sqlite3.connect(DATA / "f9art.db", timeout=20)
-    con.row_factory = sqlite3.Row
-    con.execute("PRAGMA foreign_keys=ON")
-    try:
-        with con:
-            yield con
-    finally:
-        con.close()
-
-
+db = store.postgres(DB_URL) if DB_URL else store.sqlite(DATA / "f9art.db")
 rows = lambda cur: [dict(r) for r in cur]
 now = lambda: int(time.time())
 sha = lambda s: hashlib.sha256(s.encode()).hexdigest()
@@ -111,10 +106,13 @@ def rebuild():
 
 @asynccontextmanager
 async def life(_):
+    if env("RENDER") and not DB_URL and not env("DATA_DIR"):
+        raise RuntimeError("Add DATABASE_URL, or a disk and DATA_DIR. Without one, all accounts would be lost at the next restart.")
     for p in (PUB, PRIV, PAGES):
         p.mkdir(parents=True, exist_ok=True)
     with db() as c:
-        c.execute("PRAGMA journal_mode=WAL")
+        if not DB_URL:
+            c.execute("PRAGMA journal_mode=WAL")
         c.executescript(SCHEMA)
         if not c.execute("SELECT 1 FROM settings WHERE k='seeded'").fetchone():
             for i, w in enumerate(json.loads((ROOT / "data/works.json").read_text())):
@@ -134,9 +132,12 @@ app = FastAPI(lifespan=life, docs_url=None, redoc_url=None, openapi_url=None)
 
 @app.middleware("http")
 async def guard(req: Request, nxt):
+    outside = bool(PUBLIC_URL) and req.url.path == "/api/enquiries" and req.headers.get("origin") == PUBLIC_URL
+    if outside and req.method == "OPTIONS":
+        return Response(status_code=204, headers={"Access-Control-Allow-Origin": PUBLIC_URL, "Access-Control-Allow-Headers": "content-type, x-f9", "Access-Control-Max-Age": "86400", "Vary": "Origin"})
     if req.method not in ("GET", "HEAD", "OPTIONS") and req.url.path != "/api/razorpay/webhook":
         # Another website cannot add this header, so it cannot act with a visitor's login.
-        if req.headers.get("x-f9") != "1" or (req.headers.get("origin") and req.headers["origin"] != SITE_URL):
+        if req.headers.get("x-f9") != "1" or (req.headers.get("origin") and req.headers["origin"] != SITE_URL and not outside):
             return JSONResponse({"detail": "Reload the page and try again."}, 403)
         big = req.url.path.startswith("/api/upload/")
         try:
@@ -146,6 +147,9 @@ async def guard(req: Request, nxt):
         if size < 0 or size > ((MAX_VIDEO + (1 << 20)) if big else 256 << 10):
             return JSONResponse({"detail": "That is too large to send."}, 413)
     res = await nxt(req)
+    if outside:
+        res.headers["Access-Control-Allow-Origin"] = PUBLIC_URL
+        res.headers["Vary"] = "Origin"
     res.headers["X-Content-Type-Options"] = "nosniff"
     res.headers["X-Frame-Options"] = "SAMEORIGIN"
     res.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
@@ -237,7 +241,7 @@ class Profile(BaseModel):
 def config():
     with db() as c:
         upi = c.execute("SELECT v FROM settings WHERE k='upi'").fetchone()
-    return {"google": GOOGLE, "apple": APPLE, "razorpay": RZP_ID if RZP_SECRET else "", "upi": upi[0] if upi else "", "site": SITE_URL, "services": [[c[0], c[1]] for c in build.CATS] + [["invitations", "Wedding invitation"]], "stages": STAGES}
+    return {"google": GOOGLE, "apple": APPLE, "razorpay": RZP_ID if RZP_SECRET else "", "upi": upi[0] if upi else "", "site": SITE_URL, "services": [[c[0], c[1]] for c in build.CATS] + [["invitations", "Wedding invitation"]], "stages": STAGES, "video_files": not DB_URL, "publish": bool(DEPLOY_HOOK)}
 
 
 @app.get("/api/me")
@@ -255,7 +259,7 @@ def join(b: Join, req: Request, res: Response):
     with db() as c:
         try:
             uid = c.execute("INSERT INTO users(name,email,phone,pw,created) VALUES(?,?,?,?,?)", (b.name.strip(), email, phone, pw, now())).lastrowid
-        except sqlite3.IntegrityError:
+        except store.DUPLICATE:
             raise HTTPException(409, "That email or mobile number already has an account. Sign in instead.")
         return sign_in(c, res, uid)
 
@@ -350,7 +354,7 @@ def put_me(b: Profile, req: Request, u=Depends(user)):
     with db() as c:
         try:
             c.execute("UPDATE users SET name=?,email=?,phone=? WHERE id=?", (b.name.strip(), email, phone, u["id"]))
-        except sqlite3.IntegrityError:
+        except store.DUPLICATE:
             raise HTTPException(409, "Another account uses that email or mobile number.")
         if b.password:
             c.execute("UPDATE users SET pw=? WHERE id=?", (hash_pw(b.password), u["id"]))
@@ -399,6 +403,11 @@ def save_image(f, folder, size=1200):
         clear = im.mode in ("RGBA", "LA", "PA") or "transparency" in im.info
         name = secrets.token_hex(12) + (".png" if clear else ".jpg")
         im.convert("RGBA" if clear else "RGB").save(folder / name, quality=85)  # saving again drops location data
+        if DB_URL:
+            with db() as c:
+                if c.execute("SELECT COUNT(*) FROM pictures").fetchone()[0] >= 3000:
+                    raise HTTPException(507, "Picture storage is full. Delete some old videos or invitations first.")
+                c.execute("INSERT INTO pictures VALUES(?,?)", (name, (folder / name).read_bytes()))
     except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
         raise HTTPException(400, "Use a JPG, PNG or WebP picture.")
     return name
@@ -412,6 +421,8 @@ def upload_image(file: UploadFile = File(), u=Depends(user)):
 
 @app.post("/api/upload/video")
 def upload_video(file: UploadFile = File(), private: bool = Form(False), u=Depends(admin)):
+    if DB_URL:
+        raise HTTPException(400, "This server can't keep video files. Add a Google Drive link instead.")
     head = file.file.read(12)
     ext = ".webm" if head[:4] == b"\x1aE\xdf\xa3" else ".mp4" if head[4:8] == b"ftyp" else None
     if not ext:
@@ -428,6 +439,9 @@ def upload_video(file: UploadFile = File(), private: bool = Form(False), u=Depen
 def drop(folder, name):
     if name and re.fullmatch(r"[0-9a-f]{24}\.\w{3,4}", name):
         (folder / name).unlink(missing_ok=True)
+        if DB_URL and folder == PUB:
+            with db() as c:
+                c.execute("DELETE FROM pictures WHERE name=?", (name,))
 
 
 def file_name(s, folder):
@@ -512,6 +526,25 @@ def del_work(i: int, _=Depends(admin)):
     return {"ok": True}
 
 
+@app.get("/api/works")
+def public_works():
+    """What the public site is built from."""
+    with db() as c:
+        return rows(c.execute("SELECT title,cat,drive,thumb FROM works WHERE hidden=0 AND drive IS NOT NULL ORDER BY pos,id"))
+
+
+@app.post("/api/admin/publish")
+def publish(u=Depends(admin)):
+    if not DEPLOY_HOOK:
+        raise HTTPException(404, "Publishing isn't set up.")
+    limit(("publish", 0), 6, 3600)
+    try:
+        httpx.post(DEPLOY_HOOK, timeout=20).raise_for_status()
+    except httpx.HTTPError:
+        raise HTTPException(502, "Render didn't answer. Try again in a minute.")
+    return {"ok": True}
+
+
 # ---------- enquiries ----------
 class Enquiry(BaseModel):
     name: str = Field(min_length=1, max_length=80)
@@ -582,7 +615,7 @@ def add_client(b: NewClient, _=Depends(admin)):
     with db() as c:
         try:
             uid = c.execute("INSERT INTO users(name,email,phone,created) VALUES(?,?,?,?)", (b.name, e, p, now())).lastrowid
-        except sqlite3.IntegrityError:
+        except store.DUPLICATE:
             raise HTTPException(409, "This client already has an account.")
         return {"id": uid, "link": reset_link(c, uid)}
 
@@ -861,7 +894,7 @@ def put_settings(b: Settings, _=Depends(admin)):
     if b.upi and not re.fullmatch(r"[\w.\-]{2,60}@[A-Za-z][\w.]{1,30}", b.upi):
         raise HTTPException(400, "A UPI ID looks like name@bank.")
     with db() as c:
-        c.execute("INSERT OR REPLACE INTO settings VALUES('upi',?)", (b.upi,))
+        c.execute("INSERT INTO settings VALUES('upi',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", (b.upi,))
     return {"ok": True}
 
 
@@ -980,9 +1013,7 @@ def invite_page(slug: str):
 
 # ---------- pages ----------
 @app.get("/healthz")
-def health():
-    with db() as c:
-        c.execute("SELECT 1")
+def health():  # does not touch the database, so a free one can sleep
     return {"ok": True}
 
 
@@ -995,7 +1026,24 @@ def portal():
 for d in ("css", "js", "img", "fonts", "media", "blog"):
     app.mount("/" + d, StaticFiles(directory=ROOT / d, html=d == "blog"), name=d)
 app.mount("/portal", StaticFiles(directory=ROOT / "portal/dist", check_dir=False), name="portal")
-app.mount("/uploads", StaticFiles(directory=PUB, check_dir=False), name="uploads")
+
+
+@app.get("/uploads/{name}")
+def uploaded(name: str):
+    m = re.fullmatch(r"[0-9a-f]{24}\.(jpg|png|mp4|webm)", name)
+    if not m:
+        raise HTTPException(404)
+    f = PUB / name
+    if not f.exists() and DB_URL:  # the server restarted: bring the picture back from the database
+        with db() as c:
+            r = c.execute("SELECT data FROM pictures WHERE name=?", (name,)).fetchone()
+        if r:
+            t = f.with_suffix("." + secrets.token_hex(4))
+            t.write_bytes(r[0])
+            t.replace(f)
+    if not f.exists():
+        raise HTTPException(404)
+    return FileResponse(f, media_type={"jpg": "image/jpeg", "png": "image/png", "mp4": "video/mp4", "webm": "video/webm"}[m[1]], headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
 
 @app.get("/{name:path}")

@@ -39,3 +39,12 @@ Then open http://localhost:8000.
 2. In hPanel open VPS > Manage > Docker Manager > Compose, and paste `docker-compose.yml`.
 3. Set `DOMAIN` (your domain, or the free `srv….hstgr.cloud` name), `ADMIN_EMAIL` and `ADMIN_PASSWORD`, then deploy.
 4. Open `https://DOMAIN/admin`. Videos, clients and payments are kept in the `data` volume; back it up.
+
+## Hosting admin and client login for free (Render + Neon)
+
+- The public site stays on Render's free static hosting. The Python server runs as a second, free Render web service.
+- Data and pictures are kept in a free Neon Postgres database, because a free Render server loses its own files when it sleeps.
+- Render web service: build `pip install -r app/requirements.txt`, start `python -m uvicorn app.main:app --host 0.0.0.0 --port $PORT`, health check `/healthz`.
+- Its environment: `DATABASE_URL` (from Neon), `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `PUBLIC_URL` (the static site) and, for the "Publish changes" button, `PUBLIC_DEPLOY_HOOK` (the static site's deploy hook).
+- Static site: build command `python3 tools/build.py`, environment `APP_URL` = the web service's address.
+- Limits: the server sleeps after 15 quiet minutes and takes about a minute to wake. Videos must be Google Drive links.

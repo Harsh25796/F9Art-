@@ -1,5 +1,5 @@
 """Builds the public pages from data/works.json.  Run: python3 tools/build.py"""
-import html,json,os
+import html,json,os,re,sys,urllib.request
 from pathlib import Path
 E=html.escape
 WA='919610600538'; MAIL='mohitss1112@gmail.com'
@@ -17,12 +17,12 @@ CATS=[ # slug, name, nav label, headline, intro
 PREV={'weddings':['invite-1','invite-2','invite-3','invite-5','caricature-1','caricature-2','sangeet'],'events':['decor','jungle','sangeet','tribe','blue'],
  'sports':['games','cycle','chess','goa'],'social-media':['jewel','reel64','stay','burger','elleys','blue'],'motion-graphics':['logo64','logosoul','burger'],
  'real-estate':['estate-1','estate-2','estate-3'],'music':['band'],'travel':['goa'],'healthcare':[]}
-def render(items,src,out,base,portal=False):
+def render(items,src,out,base,portal=False,app=''):
     """Write every page to `out`. `portal` adds the client login link, which needs the server."""
     SRC,OUT,BASE=Path(src),Path(out),base
     works={c[0]:[] for c in CATS}
     for w in items: works[w['cat']].append(w)
-    login='<a href="/client">Client login</a>' if portal else ''
+    login='<a href="/client">Client login</a>' if portal else f'<a href="{E(app)}/client">Client login</a>' if app else ''
     def have(n): return (SRC/f'media/works/{n}.mp4').exists()
     def prev(s): return [n for n in PREV[s] if have(n)]
     def poster(s):
@@ -44,6 +44,7 @@ def render(items,src,out,base,portal=False):
     <form class="send"><label>Your name<input name="name" autocomplete="name" required maxlength="80"></label><label>Mobile number or email<input name="contact" required maxlength="200"></label><label>What do you need?<select name="service">{opts}</select></label><label>Date (optional)<input name="when" maxlength="80" placeholder="For example, 10 January"></label><label>Details<textarea name="details" rows="3" required maxlength="4000"></textarea></label>
     <p class="row"><button class="btn" value="wa">Send on WhatsApp</button><button class="btn ghost" value="mail">Send by email</button></p><p role="status"></p></form></dialog>
     <dialog id="player"><form method="dialog"><button>Close</button></form><p></p><div class="frame"></div></dialog>'''
+    meta=f'<meta name="f9-app" content="{E(app)}">' if app else ''
     def page(file,ttl,desc,body,scripts='',head=''):
         ttl,desc=E(ttl),E(desc)
         (OUT/file).write_text(f'''<!doctype html>
@@ -54,7 +55,7 @@ def render(items,src,out,base,portal=False):
     <meta name="description" content="{desc}">
     <link rel="canonical" href="{BASE}{'' if file=='index.html' else file}">
     <meta property="og:title" content="{ttl}"><meta property="og:description" content="{desc}"><meta property="og:image" content="{BASE}img/og.jpg">
-    <meta name="theme-color" content="#070a2a">
+    <meta name="theme-color" content="#070a2a">{meta}
     <link rel="icon" href="img/favicon.png">
     <link rel="stylesheet" href="css/site.css">{head}
     </head>
@@ -134,6 +135,24 @@ def render(items,src,out,base,portal=False):
     urls=['']+[f'{s}.html' for s,*_ in CATS]+['invitations.html','about.html','contact.html','privacy.html','blog/index.html']+['blog/'+f for f in sorted(os.listdir(SRC/'blog')) if f!='index.html']
     (OUT/'sitemap.xml').write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+''.join(f'  <url><loc>{BASE}{u}</loc></url>\n' for u in urls)+'</urlset>\n')
     print({k:len(v) for k,v in works.items()},total)
+def latest(root,app):
+    """Titles and pictures saved in the admin page. Falls back to data/works.json when the server can't be reached."""
+    works=json.loads((root/'data/works.json').read_text())
+    if not app: return works
+    try:
+        get=lambda u:urllib.request.urlopen(app+u,timeout=150).read()  # a sleeping free server needs about a minute
+        new=json.loads(get('/api/works')); (root/'media/uploads').mkdir(exist_ok=True)
+        for w in new:
+            if w['cat'] not in {c[0] for c in CATS}: raise ValueError(w['cat'])
+            if m:=re.fullmatch(r'/uploads/([0-9a-f]{24}\.(?:jpg|png))',w['thumb']):
+                f=root/'media/uploads'/m[1]
+                if not f.exists(): f.write_bytes(get(w['thumb']))
+                w['thumb']=f'media/uploads/{m[1]}'
+        return new or works
+    except (OSError,ValueError,KeyError) as e:
+        print('Using data/works.json:',e,file=sys.stderr); return works
+
 if __name__=='__main__':
     root=Path(__file__).resolve().parent.parent
-    render(json.loads((root/'data/works.json').read_text()),root,root,os.environ.get('SITE_URL','https://f9art-portfolio.onrender.com')+'/')
+    app=os.environ.get('APP_URL','').rstrip('/')  # the admin and client server, if it is running
+    render(latest(root,app),root,root,os.environ.get('SITE_URL','https://f9art-portfolio.onrender.com')+'/',app=app)

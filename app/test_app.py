@@ -2,6 +2,8 @@
 import hashlib, hmac, io, json, os, tempfile
 os.environ.update(DATA_DIR=tempfile.mkdtemp(), ADMIN_EMAIL="studio@example.com", ADMIN_PASSWORD="a-long-test-password", SITE_URL="http://testserver", RAZORPAY_KEY_ID="rzp_test_x", RAZORPAY_KEY_SECRET="s3cret", RAZORPAY_WEBHOOK_SECRET="hook", GOOGLE_CLIENT_ID="gid")
 import pytest
+PG = bool(os.environ.get("DATABASE_URL"))  # also run with DATABASE_URL set to an empty test database
+os.environ["PUBLIC_URL"] = "https://public.example"
 from fastapi.testclient import TestClient
 from PIL import Image
 from app import main as m
@@ -72,13 +74,20 @@ def test_admin_only(base):
 def test_project_flow(base, admin):
     a, b = person(name="E", email="e@example.com"), person(name="F", email="f@example.com")
     pid = admin.post("/api/admin/projects", json={"user_id": a.id, "title": "Film"}).json()["id"]
-    f = admin.post("/api/upload/video", files={"file": ("x.mp4", b"\0\0\0\x18ftypmp42" + b"v" * 5000)}, data={"private": "true"}).json()["file"]
-    assert base.get("/uploads/" + f).status_code == 404
-    assert admin.post(f"/api/admin/projects/{pid}/versions", json={"label": "Edit 1", "file": f}).status_code == 200
+    up = admin.post("/api/upload/video", files={"file": ("x.mp4", b"\0\0\0\x18ftypmp42" + b"v" * 5000)}, data={"private": "true"})
+    if PG:
+        assert up.status_code == 400
+        first = {"label": "Edit 1", "drive": "1zyxwvutsrqponmlkjihgfedcba"}
+    else:
+        assert base.get("/uploads/" + up.json()["file"]).status_code == 404
+        first = {"label": "Edit 1", "file": up.json()["file"]}
+    assert admin.post(f"/api/admin/projects/{pid}/versions", json=first).status_code == 200
     p = a.get(f"/api/projects/{pid}").json()
     v = p["versions"][0]["id"]
-    assert p["stage"] == "Review" and len(a.get(f"/api/versions/{v}/video").content) == 5012
-    assert a.get(f"/api/versions/{v}/video", headers={"Range": "bytes=0-9"}).status_code == 206
+    assert p["stage"] == "Review"
+    if not PG:
+        assert len(a.get(f"/api/versions/{v}/video").content) == 5012
+        assert a.get(f"/api/versions/{v}/video", headers={"Range": "bytes=0-9"}).status_code == 206
     for path in (f"/api/projects/{pid}", f"/api/versions/{v}/video"):
         assert b.get(path).status_code == 404 and person().get(path).status_code == 401
     assert b.get("/api/projects").json() == []
@@ -168,6 +177,8 @@ def test_works_and_uploads(base, admin):
     w = {"title": "New <script>alert(1)</script>", "cat": "music", "drive": "1abcdefghijklmnopqrstuvwxyz", "thumb": u}
     i = admin.post("/api/admin/works", json=w).json()["id"]
     page = base.get("/music.html").text
+    if PG:  # a restart empties the server's own folder
+        (m.PUB / u.split("/")[-1]).unlink()
     assert "New &lt;script&gt;" in page and "<script>alert" not in page and base.get(u).status_code == 200
     assert admin.post("/api/admin/works", json={**w, "thumb": "/uploads/../../etc/passwd"}).status_code == 400
     assert admin.put(f"/api/admin/works/{i}", json={**w, "hidden": True}).status_code == 200
@@ -178,7 +189,7 @@ def test_works_and_uploads(base, admin):
 def test_private_paths(base):
     for p in ("/app/main.py", "/var/f9art.db", "/.git/config", "/data/drive.json", "/css/../app/main.py", "/css/%2e%2e/app/main.py", "/uploads/..%2ff9art.db", "/f9art.db", "/docker-compose.yml", "/render.yaml", "/.env"):
         assert base.get(p).status_code == 404, p
-    for p in ("/", "/weddings.html", "/admin", "/client", "/blog/", "/css/site.css", "/sitemap.xml", "/invite.html", "/make-invite.html", "/about.html", "/privacy.html", "/healthz"):
+    for p in ("/", "/weddings.html", "/admin", "/client", "/blog/", "/css/site.css", "/sitemap.xml", "/invite.html", "/make-invite.html", "/about.html", "/privacy.html", "/healthz", "/api/works"):
         assert base.get(p).status_code == 200, p
 
 
@@ -205,3 +216,19 @@ def test_enquiry(base, admin):
     assert base.post("/api/enquiries", json={"name": "Q", "details": "Reel"}, headers=H).status_code == 200
     assert admin.get("/api/admin/enquiries").json()[0]["name"] == "Q"
     assert base.post("/api/enquiries", content=b"x" * 400_000, headers=H).status_code == 413
+
+
+def test_public_site_can_only_enquire(base):
+    out = {"Origin": "https://public.example", **H}
+    r = base.post("/api/enquiries", json={"name": "Z", "details": "hi"}, headers=out)
+    assert r.status_code == 200 and r.headers["access-control-allow-origin"] == "https://public.example"
+    assert base.options("/api/enquiries", headers=out).status_code == 204
+    assert base.post("/api/join", json={"name": "Z", "email": "z@example.com", "password": "password1"}, headers=out).status_code == 403
+    r = base.post("/api/enquiries", json={"name": "Z", "details": "hi"}, headers={**out, "Origin": "https://evil.example"})
+    assert r.status_code == 403 and "access-control-allow-origin" not in r.headers
+
+
+def test_settings_twice(admin):
+    for upi in ("one@okbank", "two@okbank"):
+        assert admin.put("/api/admin/settings", json={"upi": upi}).status_code == 200
+    assert admin.get("/api/config").json()["upi"] == "two@okbank"

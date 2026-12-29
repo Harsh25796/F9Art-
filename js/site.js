@@ -56,8 +56,8 @@
       e.preventDefault();
       const d = new FormData(form), about = form.dataset.about ? ` (${form.dataset.about})` : "", service = form.elements.service.selectedOptions[0].text + about;
       const text = `Hi Mohit, I'm ${d.get("name")} (${d.get("contact")}).\nI need: ${service}\nBy: ${d.get("when") || "not fixed"}\n${d.get("details")}`;
-      // Keeps a copy in the admin page when the site runs on the server; on the static site this does nothing.
-      fetch("/api/enquiries", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json", "X-F9": "1" }, body: JSON.stringify({ name: d.get("name"), contact: d.get("contact"), service, due: d.get("when"), details: d.get("details") }) }).catch(() => {});
+      // Keeps a copy in the admin page. Without a server this does nothing.
+      fetch(`${document.querySelector('meta[name="f9-app"]')?.content || ""}/api/enquiries`, { method: "POST", keepalive: true, headers: { "Content-Type": "application/json", "X-F9": "1" }, body: JSON.stringify({ name: d.get("name"), contact: d.get("contact"), service, due: d.get("when"), details: d.get("details") }) }).catch(() => {});
       if (e.submitter?.value === "mail") location.href = `mailto:mohitss1112@gmail.com?subject=${encodeURIComponent("Project enquiry")}&body=${encodeURIComponent(text)}`;
       else window.open(`https://wa.me/919610600538?text=${encodeURIComponent(text)}`, "_blank", "noopener");
       const say = form.querySelector("[role=status]"); if (say) say.textContent = "Your message is ready. Press send there to finish.";
