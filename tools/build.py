@@ -154,5 +154,5 @@ def latest(root,app):
 
 if __name__=='__main__':
     root=Path(__file__).resolve().parent.parent
-    app=os.environ.get('APP_URL','').rstrip('/')  # the admin and client server, if it is running
+    app=os.environ.get('APP_URL','https://f9art-studio.onrender.com').rstrip('/')  # the admin and client server, if it is running
     render(latest(root,app),root,root,os.environ.get('SITE_URL','https://f9art-portfolio.onrender.com')+'/',app=app)
