@@ -65,14 +65,14 @@ export function Invites({ admin, clients, cfg }) {
       {open?.id === i.id && (open.rsvps.length ? <ul className="notes">{open.rsvps.map((r, k) => <li key={k}><span><b>{r.name}</b> {r.coming ? `coming, ${r.count}` : "can't come"} {r.msg}</span></li>)}</ul> : <p>No replies yet.</p>)}</li>)}</ul></>;
 }
 const Copy = ({ text }) => { const [ok, set] = useState(false); return <p className="row"><input readOnly value={text} aria-label="Link" onFocus={(e) => e.target.select()} /><button type="button" className="mini" onClick={async () => { await navigator.clipboard.writeText(text); set(true); }}>{ok ? "Copied" : "Copy link"}</button></p>; };
-function Confirm({ kind, me, setMe }) { // proves the address is theirs, so codes can be used with it
-  const [sent, set] = useState(false), ask = () => api("me/code", "POST", { kind });
-  if (!me[kind]) return null;
-  if (me[`${kind}_ok`]) return <p>{me[kind]} is confirmed.</p>;
-  return sent ? <CodeBox to={me[kind]} button="Confirm" again={ask} onSend={async (d) => setMe(await api("me/confirm", "POST", { kind, code: d.code }))} /> : <p>{me[kind]} isn't confirmed yet. <Do run={async () => { await ask(); set(true); }}>Send a code to confirm it</Do></p>;
+function Confirm({ me, setMe }) { // proves the email is theirs, so codes can be used with it
+  const [sent, set] = useState(false), ask = () => api("me/code", "POST");
+  if (!me.email) return <p>Add your email above first.</p>;
+  if (me.email_ok) return <p>{me.email} is confirmed.</p>;
+  return sent ? <CodeBox to={me.email} button="Confirm" again={ask} onSend={async (d) => setMe(await api("me/confirm", "POST", { code: d.code }))} /> : <p>{me.email} isn't confirmed yet. <Do run={async () => { await ask(); set(true); }}>Send a code to confirm it</Do></p>;
 }
 export function Account({ me, setMe, cfg }) {
   return <><h1>Your account</h1>{me.cleared && <p className="alert">You've now confirmed this account is yours, so we removed the old password. Choose a new one here if you want one.</p>}
     <Form className="box narrow" button="Save" onSend={async (d) => { setMe(await api("me", "PUT", d)); return "Saved."; }}><F label="Name" name="name" defaultValue={me.name} required /><F label="Email" name="email" type="email" defaultValue={me.email || ""} /><F label="Mobile number" name="phone" type="tel" defaultValue={me.phone || ""} /><F label="New password (leave empty to keep it)" name="password" type="password" autoComplete="new-password" minLength="8" />{me.password && <F label="Current password, to change your login" name="current" type="password" autoComplete="current-password" />}</Form>
-    {(cfg.mail || cfg.sms) && <div className="box narrow"><h2>Sign in with a code</h2><p>Confirm your email or number once. Then you can sign in with a code, or reset a forgotten password.</p>{cfg.mail && <Confirm kind="email" me={me} setMe={setMe} />}{cfg.sms && !me.admin && <Confirm kind="phone" me={me} setMe={setMe} />}</div>}</>;
+    {cfg.mail && <div className="box narrow"><h2>Sign in with a code</h2><p>Confirm your email once. Then you can sign in with a code, or reset a forgotten password.</p><Confirm me={me} setMe={setMe} /></div>}</>;
 }

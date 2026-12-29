@@ -194,14 +194,13 @@ def test_private_paths(base):
 
 @pytest.fixture
 def post(base, admin, monkeypatch):
-    """Catches emails and texts instead of sending them."""
+    """Catches emails instead of sending them."""
     out = []
     monkeypatch.setattr(m, "post_mail", lambda url, key, to, subject, text, body: out.append((to, subject, text)) or True)
-    monkeypatch.setattr(m, "send_sms", lambda phone, text: out.append((phone, text, text)) or True)
     assert admin.put("/api/admin/settings", json={"mail_url": "https://evil.example/exec"}).status_code == 400
-    assert admin.put("/api/admin/settings", json={"mail_url": "https://script.google.com/macros/s/" + "A" * 40 + "/exec", "sms_key": "k" * 40}).status_code == 200
+    assert admin.put("/api/admin/settings", json={"mail_url": "https://script.google.com/macros/s/" + "A" * 40 + "/exec"}).status_code == 200
     yield out
-    admin.put("/api/admin/settings", json={"mail_url": "", "sms_key": "", "prices": {}})
+    admin.put("/api/admin/settings", json={"mail_url": "", "prices": {}})
 
 
 def code_in(out):
@@ -209,7 +208,7 @@ def code_in(out):
 
 
 def test_codes(base, admin, post):
-    assert "k" * 40 not in admin.get("/api/admin/settings").text and base.get("/api/config").json()["mail"] is True
+    assert base.get("/api/config").json()["mail"] is True
     assert base.post("/api/join", json={"name": "P", "email": "p@example.com", "password": "password1"}, headers=H).status_code == 409  # prove it first
     assert person().post("/api/code", json={"to": "P@example.com"}).json() == {"ok": True}
     code, bad = code_in(post), "000000" if code_in(post) != "000000" else "111111"
@@ -231,10 +230,7 @@ def test_codes(base, admin, post):
         person().post("/api/code/verify", json={"to": "p@example.com", "code": bad})
     assert person().post("/api/code/verify", json={"to": "p@example.com", "code": code}).status_code == 401
     assert person().post("/api/code", json={"to": "p@example.com"}).status_code == 429  # not twice in a row
-    # by phone
-    person().post("/api/code", json={"to": "98111 22334"}); assert post[-1][0] == "+919811122334"
-    assert person().post("/api/code/verify", json={"to": "9811122334", "code": code_in(post)}).json()["phone_ok"]
-    assert person().post("/api/code", json={"to": "+447700900123"}).status_code == 409
+    assert person().post("/api/code", json={"to": "98111 22334"}).status_code == 400  # codes go by email only
 
 
 def test_codes_and_unproven_accounts(base, admin, post):
@@ -247,9 +243,9 @@ def test_codes_and_unproven_accounts(base, admin, post):
     # the studio's own address has to be confirmed before a code can open it
     person().post("/api/code", json={"to": "studio@example.com"}); code = code_in(post)
     assert person().post("/api/code/verify", json={"to": "studio@example.com", "code": code}).status_code == 409
-    m._hits.clear(); assert admin.post("/api/me/code", json={"kind": "email"}).status_code == 200
+    m._hits.clear(); assert admin.post("/api/me/code").status_code == 200
     assert person().post("/api/code/verify", json={"to": "studio@example.com", "code": code_in(post)}).status_code == 401  # a confirming code can't sign in
-    assert admin.post("/api/me/confirm", json={"kind": "email", "code": code_in(post)}).json()["email_ok"]
+    assert admin.post("/api/me/confirm", json={"code": code_in(post)}).json()["email_ok"]
     m._hits.clear(); person().post("/api/code", json={"to": "studio@example.com"})
     assert person().post("/api/code/verify", json={"to": "studio@example.com", "code": code_in(post)}).json()["admin"]
 
@@ -267,6 +263,7 @@ def test_order_emails(base, admin, post):
     assert base.get(f"/api/invites/public/{r['slug']}").status_code == 200
     post.clear(); admin.put(f"/api/admin/payments/{pay['id']}", json={"status": "due"}); admin.put(f"/api/admin/payments/{pay['id']}", json={"status": "paid"})
     assert not post  # told once
+    assert next(c for c in admin.get("/api/admin/clients").json() if c["email"] == "kavya@example.com")["email_ok"]
 
 
 def test_updates_show_at_once(base):

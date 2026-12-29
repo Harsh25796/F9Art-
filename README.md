@@ -63,4 +63,4 @@ Each post is one file in `data/blog/`: a line of details (title, description, da
 
 ## Sign-in and order messages
 
-Admin, Settings, "Sign-in and messages" switches these on: email codes and order emails (through your own Gmail with a small Apps Script), Google, codes by SMS (Fast2SMS) and Apple. Without them, people sign in with a password. When a payment is marked as paid, or Razorpay confirms it, the invitation link opens and the client and the studio each get one email.
+Admin, Settings, "Sign-in and messages" switches these on: email codes and order emails (through your own Gmail with a small Apps Script) and Google. Without them, people sign in with a password. When a payment is marked as paid, or Razorpay confirms it, the invitation link opens and the client and the studio each get one email.

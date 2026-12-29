@@ -28,7 +28,7 @@ SITE_URL = (env("SITE_URL") or env("RENDER_EXTERNAL_URL") or "http://localhost:8
 PUBLIC_URL = env("PUBLIC_URL", "").rstrip("/")  # the separate public site, if there is one
 DEPLOY_HOOK = env("PUBLIC_DEPLOY_HOOK", "")  # rebuilds the public site after edits
 SECURE = SITE_URL.startswith("https://")
-GOOGLE, APPLE = env("GOOGLE_CLIENT_ID", ""), env("APPLE_CLIENT_ID", "")
+GOOGLE = env("GOOGLE_CLIENT_ID", "")
 RZP_ID, RZP_SECRET, RZP_HOOK = env("RAZORPAY_KEY_ID", ""), env("RAZORPAY_KEY_SECRET", ""), env("RAZORPAY_WEBHOOK_SECRET", "")
 MAX_VIDEO, MAX_IMAGE, DAY = int(env("MAX_VIDEO_MB", "300")) << 20, 15 << 20, 86400
 Image.MAX_IMAGE_PIXELS = 60_000_000
@@ -130,6 +130,8 @@ async def life(_):
                     c.execute(f"ALTER TABLE {table} ADD COLUMN {col}")
                 c.execute(then)
     with db() as c:
+        c.execute("DELETE FROM settings WHERE k IN ('sms_key','apple')")
+    with db() as c:
         if not c.execute("SELECT 1 FROM settings WHERE k='seeded'").fetchone():
             for i, w in enumerate(json.loads((ROOT / "data/works.json").read_text())):
                 c.execute("INSERT INTO works(title,cat,drive,thumb,pos) VALUES(?,?,?,?,?)", (w["title"], w["cat"], w["drive"], w["thumb"], i))
@@ -201,7 +203,7 @@ def ip(req):
     return req.client.host if req.client else "?"
 
 
-# ---------- email and SMS ----------
+# ---------- email ----------
 MAIL_URL = r"https://script\.google\.com/macros/s/[\w-]{20,200}/exec"
 
 
@@ -249,17 +251,6 @@ def send_mail(to, subject, lines, link=None):
         return False
 
 
-def send_sms(phone, text):
-    key = one("sms_key")
-    if not key or not phone.startswith("+91"):
-        return False
-    try:
-        r = httpx.post("https://www.fast2sms.com/dev/bulkV2", headers={"authorization": key}, data={"route": "q", "message": text, "numbers": phone[3:]}, timeout=20)
-        return r.status_code == 200 and r.json().get("return") is True
-    except (httpx.HTTPError, ValueError):
-        return False
-
-
 # ---------- accounts ----------
 def user(req: Request):
     t = req.cookies.get("f9")
@@ -278,7 +269,7 @@ def admin(u=Depends(user)):
 
 
 def me_of(u):
-    return {k: u[k] for k in ("id", "name", "email", "phone")} | {"admin": bool(u["admin"]), "google": bool(u["google"]), "apple": bool(u["apple"]), "password": bool(u["pw"]), "email_ok": bool(u["email_ok"]), "phone_ok": bool(u["phone_ok"])}
+    return {k: u[k] for k in ("id", "name", "email", "phone")} | {"admin": bool(u["admin"]), "google": bool(u["google"]), "password": bool(u["pw"]), "email_ok": bool(u["email_ok"])}
 
 
 def sign_in(c, res, uid):
@@ -319,9 +310,9 @@ def config():
     with db() as c:
         upi = c.execute("SELECT v FROM settings WHERE k='upi'").fetchone()
         price = prices(c)
-        mail, sms = bool(setting(c, "mail_url")), bool(setting(c, "sms_key"))
-        google, apple = GOOGLE or setting(c, "google"), APPLE or setting(c, "apple")
-    return {"mail": mail, "sms": sms, "prices": price, "tiers": build.TIERS, "google": google, "apple": apple, "razorpay": RZP_ID if RZP_SECRET else "", "upi": upi[0] if upi else "", "site": SITE_URL, "services": [[c[0], c[1]] for c in build.CATS] + [["invitations", "Wedding invitation"]], "stages": STAGES, "video_files": not DB_URL, "publish": bool(DEPLOY_HOOK)}
+        mail = bool(setting(c, "mail_url"))
+        google = GOOGLE or setting(c, "google")
+    return {"mail": mail, "prices": price, "tiers": build.TIERS, "google": google, "razorpay": RZP_ID if RZP_SECRET else "", "upi": upi[0] if upi else "", "site": SITE_URL, "services": [[c[0], c[1]] for c in build.CATS] + [["invitations", "Wedding invitation"]], "stages": STAGES, "video_files": not DB_URL, "publish": bool(DEPLOY_HOOK)}
 
 
 @app.get("/api/me")
@@ -335,8 +326,8 @@ def join(b: Join, req: Request, res: Response):
     email, phone = norm_email(b.email), norm_phone(b.phone)
     if not email and not phone:
         raise HTTPException(400, "Add your email or mobile number.")
-    if (email and one("mail_url")) or (phone and phone.startswith("+91") and one("sms_key")):
-        raise HTTPException(409, "Confirm your email or mobile number with a code first.")
+    if email and one("mail_url"):
+        raise HTTPException(409, "Confirm your email with a code first.")
     pw = hash_pw(b.password)
     with db() as c:
         try:
@@ -380,13 +371,12 @@ def nonce(res: Response):
 
 PROVIDERS = {
     "google": (["https://accounts.google.com", "accounts.google.com"], jwt.PyJWKClient("https://www.googleapis.com/oauth2/v3/certs", timeout=10)),
-    "apple": (["https://appleid.apple.com"], jwt.PyJWKClient("https://appleid.apple.com/auth/keys", timeout=10)),
 }
 
 
 def verify(kind, token):
     iss, keys = PROVIDERS[kind]
-    aud = {"google": GOOGLE, "apple": APPLE}[kind] or one(kind)
+    aud = GOOGLE or one("google")
     if not aud:
         raise HTTPException(404, "This sign-in isn't set up yet.")
     return jwt.decode(token, keys.get_signing_key_from_jwt(token).key, algorithms=["RS256"], audience=aud, issuer=iss, options={"require": ["exp", "sub", "iss", "aud"]}, leeway=30)
@@ -413,7 +403,7 @@ def login_with(kind: str, b: Token, req: Request, res: Response):
         u = c.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone() if email else None
         if u:
             c.execute(f"UPDATE users SET {kind}=? WHERE id=?", (p["sub"], u["id"]))
-            if not u["admin"] and not (u["google"] or u["apple"] or u["email_ok"]):
+            if not u["admin"] and not (u["google"] or u["email_ok"]):
                 # Nobody proved they owned this address when the password was set, so the proven owner takes over.
                 c.execute("UPDATE users SET pw=NULL, phone=NULL, phone_ok=0 WHERE id=?", (u["id"],))
                 c.execute("DELETE FROM sessions WHERE user_id=?", (u["id"],))
@@ -427,14 +417,14 @@ def login_with(kind: str, b: Token, req: Request, res: Response):
 def put_me(b: Profile, req: Request, u=Depends(user)):
     limit(("profile", u["id"]), 20, 900)
     email, phone = norm_email(b.email), norm_phone(b.phone)
-    if not (email or phone or u["google"] or u["apple"]):
+    if not (email or phone or u["google"]):
         raise HTTPException(400, "Keep an email or mobile number so you can sign in.")
     if u["pw"] and (b.password or email != u["email"] or phone != u["phone"]) and not check_pw(b.current, u["pw"]):
         raise HTTPException(400, "Enter your current password to change these.")
     if b.password and len(b.password) < 8:
         raise HTTPException(400, "Use at least 8 characters for the password.")
-    if (u["google"] or u["apple"]) and email != u["email"] and not u["pw"]:
-        raise HTTPException(400, "Your email comes from Google or Apple. Set a password first to change it.")
+    if u["google"] and email != u["email"] and not u["pw"]:
+        raise HTTPException(400, "Your email comes from Google. Set a password first to change it.")
     with db() as c:
         try:
             c.execute("UPDATE users SET name=?,email=?,phone=?,email_ok=?,phone_ok=? WHERE id=?", (b.name.strip(), email, phone, u["email_ok"] if email == u["email"] else 0, u["phone_ok"] if phone == u["phone"] else 0, u["id"]))
@@ -459,33 +449,29 @@ class Code(BaseModel):
 
 
 class MyCode(BaseModel):
-    kind: str = Field(pattern="^(email|phone)$")
     code: str = Field("", max_length=12)
 
 
-def contact(s):
-    s = s.strip()
-    kind = "email" if "@" in s else "phone"
-    val = norm_email(s) if kind == "email" else norm_phone(s)
-    if not val:
-        raise HTTPException(400, "Type your email or mobile number.")
-    return kind, val
-
-
-def send_code(why, kind, val, req):
+def send_code(why, to, req):
     limit(("code-ip", ip(req)), 12, 3600)
-    limit(("code-hour", val), 6, 3600)
-    limit(("code", val), 1, 40)
-    if not one("mail_url" if kind == "email" else "sms_key") or (kind == "phone" and not val.startswith("+91")):
-        raise HTTPException(409, "We can't send a code there. Use your password, or message us on WhatsApp.")
-    spend(kind, 70 if kind == "email" else 60)  # leaves room in the daily limit for order emails, and caps the SMS bill
+    limit(("code-hour", to), 6, 3600)
+    limit(("code", to), 1, 40)
+    if not one("mail_url"):
+        raise HTTPException(409, "Codes aren't set up yet. Use your password, or message us on WhatsApp.")
+    spend("email", 70)  # leaves room in Gmail's daily limit for order emails
     code = f"{secrets.randbelow(10**6):06d}"
     with db() as c:
         c.execute("DELETE FROM codes WHERE expires<?", (now(),))
-        c.execute("INSERT INTO codes VALUES(?,?,?,0) ON CONFLICT(dest) DO UPDATE SET hash=excluded.hash,expires=excluded.expires,tries=0", (f"{why}:{val}", sha(f"{val}:{code}"), now() + 600))
-    sent = send_mail(val, f"{code} is your F9Art code", [f"Your code is {code}.", "It works for 10 minutes. If you didn't ask for it, ignore this email and don't share the code with anyone."]) if kind == "email" else send_sms(val, f"{code} is your F9Art login code. It works for 10 minutes. Don't share it with anyone.")
-    if not sent:
+        c.execute("INSERT INTO codes VALUES(?,?,?,0) ON CONFLICT(dest) DO UPDATE SET hash=excluded.hash,expires=excluded.expires,tries=0", (f"{why}:{to}", sha(f"{to}:{code}"), now() + 600))
+    if not send_mail(to, f"{code} is your F9Art code", [f"Your code is {code}.", "It works for 10 minutes. If you didn't ask for it, ignore this email and don't share the code with anyone."]):
         raise HTTPException(502, "The code didn't send. Try again in a minute, or use your password.")
+
+
+def need_email(s):
+    e = norm_email(s)
+    if not e:
+        raise HTTPException(400, "Type your email.")
+    return e
 
 
 def use_code(why, val, code):
@@ -501,8 +487,7 @@ def use_code(why, val, code):
 
 @app.post("/api/code")
 def ask_code(b: Where, req: Request):
-    kind, val = contact(b.to)
-    send_code("login", kind, val, req)
+    send_code("login", need_email(b.to), req)
     return {"ok": True}
 
 
@@ -510,25 +495,22 @@ def ask_code(b: Where, req: Request):
 def login_code(b: Code, req: Request, res: Response):
     """Signs in, creates the account, or (with a password) sets a new password. The code proves who owns the address."""
     limit(("verify", ip(req)), 40, 900)
-    kind, val = contact(b.to)
+    email = need_email(b.to)
     if b.password and len(b.password) < 8:
         raise HTTPException(400, "Use at least 8 characters for the password.")
-    if not use_code("login", val, b.code):
+    if not use_code("login", email, b.code):
         raise HTTPException(401, "That code isn't right or has expired.")
     cleared = False
     with db() as c:
-        u = c.execute(f"SELECT * FROM users WHERE {kind}=?", (val,)).fetchone()
-        if u and not u[f"{kind}_ok"]:
-            other = "phone" if kind == "email" else "email"
-            if u["admin"] or u["google"] or u["apple"] or u[f"{other}_ok"]:
-                raise HTTPException(409, "This isn't confirmed on your account yet. Sign in another way, then confirm it under Account.")
+        u = c.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
+        if u and not u["email_ok"]:
+            if u["admin"] or u["google"]:
+                raise HTTPException(409, "This email isn't confirmed on your account yet. Sign in another way, then confirm it under Account.")
             # Nobody proved they owned this address when the password was set, so the proven owner takes over.
             cleared = bool(u["pw"]) and not b.password
-            c.execute(f"UPDATE users SET pw=NULL,{other}=NULL,{kind}_ok=1 WHERE id=?", (u["id"],))
+            c.execute("UPDATE users SET pw=NULL,phone=NULL,email_ok=1 WHERE id=?", (u["id"],))
             c.execute("DELETE FROM sessions WHERE user_id=?", (u["id"],))
-        if u and u["admin"] and kind == "phone":
-            raise HTTPException(409, "Use your email to sign in to the studio.")
-        uid = u["id"] if u else c.execute(f"INSERT INTO users(name,{kind},{kind}_ok,created) VALUES(?,?,1,?)", (b.name.strip() or (val.split("@")[0] if kind == "email" else "Client"), val, now())).lastrowid
+        uid = u["id"] if u else c.execute("INSERT INTO users(name,email,email_ok,created) VALUES(?,?,1,?)", (b.name.strip() or email.split("@")[0][:80], email, now())).lastrowid
         if b.password:
             c.execute("UPDATE users SET pw=? WHERE id=?", (hash_pw(b.password), uid))
             c.execute("DELETE FROM sessions WHERE user_id=?", (uid,))
@@ -536,20 +518,20 @@ def login_code(b: Code, req: Request, res: Response):
 
 
 @app.post("/api/me/code")
-def my_code(b: MyCode, req: Request, u=Depends(user)):
-    if not u[b.kind]:
-        raise HTTPException(400, "Save it to your account first.")
-    send_code("confirm", b.kind, u[b.kind], req)
+def my_code(req: Request, u=Depends(user)):
+    if not u["email"]:
+        raise HTTPException(400, "Save your email to your account first.")
+    send_code("confirm", u["email"], req)
     return {"ok": True}
 
 
 @app.post("/api/me/confirm")
 def confirm_me(b: MyCode, req: Request, u=Depends(user)):
     limit(("verify", ip(req)), 40, 900)
-    if not u[b.kind] or not use_code("confirm", u[b.kind], b.code):
+    if not u["email"] or not use_code("confirm", u["email"], b.code):
         raise HTTPException(400, "That code isn't right or has expired.")
     with db() as c:
-        c.execute(f"UPDATE users SET {b.kind}_ok=1 WHERE id=? AND {b.kind}=?", (u["id"], u[b.kind]))
+        c.execute("UPDATE users SET email_ok=1 WHERE id=? AND email=?", (u["id"], u["email"]))
         return me_of(c.execute("SELECT * FROM users WHERE id=?", (u["id"],)).fetchone())
 
 
@@ -783,7 +765,7 @@ def del_enquiry(i: int, _=Depends(admin)):
 @app.get("/api/admin/clients")
 def clients(_=Depends(admin)):
     with db() as c:
-        return rows(c.execute("SELECT u.id,u.name,u.email,u.phone,u.google IS NOT NULL AS google,u.apple IS NOT NULL AS apple,u.created,(SELECT COUNT(*) FROM projects p WHERE p.user_id=u.id) AS projects FROM users u WHERE admin=0 ORDER BY u.id DESC"))
+        return rows(c.execute("SELECT u.id,u.name,u.email,u.phone,u.google IS NOT NULL AS google,u.email_ok,u.created,(SELECT COUNT(*) FROM projects p WHERE p.user_id=u.id) AS projects FROM users u WHERE admin=0 ORDER BY u.id DESC"))
 
 
 class NewClient(BaseModel):
@@ -1130,9 +1112,7 @@ class Settings(BaseModel):
     upi: str | None = Field(None, max_length=100)
     prices: dict[str, float] | None = None
     google: str | None = Field(None, max_length=200)
-    apple: str | None = Field(None, max_length=200)
     mail_url: str | None = Field(None, max_length=300)
-    sms_key: str | None = Field(None, max_length=300)
 
 
 def prices(c):
@@ -1162,13 +1142,13 @@ def get_settings(_=Depends(admin)):
     with db() as c:
         if not setting(c, "mail_key"):
             save_setting(c, "mail_key", secrets.token_urlsafe(24))
-        return {"google": setting(c, "google"), "apple": setting(c, "apple"), "mail_url": setting(c, "mail_url"), "sms": bool(setting(c, "sms_key")), "script": mail_script(setting(c, "mail_key"))}
+        return {"google": setting(c, "google"), "mail_url": setting(c, "mail_url"), "script": mail_script(setting(c, "mail_key"))}
 
 
 @app.put("/api/admin/settings")
 def put_settings(b: Settings, _=Depends(admin)):
     v = {k: x.strip() for k, x in b.model_dump(exclude={"prices"}).items() if x is not None}
-    for k, pattern, say in (("upi", r"[\w.\-]{2,60}@[A-Za-z][\w.]{1,30}", "A UPI ID looks like name@bank."), ("google", r"[\w-]+\.apps\.googleusercontent\.com", "A Google client ID ends in .apps.googleusercontent.com."), ("apple", r"[\w.-]{3,150}", "That doesn't look like an Apple Services ID."), ("mail_url", MAIL_URL, "Paste the web app link. It starts with https://script.google.com/macros/s/ and ends in /exec."), ("sms_key", r"[\w-]{20,300}", "That doesn't look like an SMS key.")):
+    for k, pattern, say in (("upi", r"[\w.\-]{2,60}@[A-Za-z][\w.]{1,30}", "A UPI ID looks like name@bank."), ("google", r"[\w-]+\.apps\.googleusercontent\.com", "A Google client ID ends in .apps.googleusercontent.com."), ("mail_url", MAIL_URL, "Paste the web app link. It starts with https://script.google.com/macros/s/ and ends in /exec.")):
         if v.get(k) and not re.fullmatch(pattern, v[k]):
             raise HTTPException(400, say)
     if any(k not in build.TIERS or not 0 <= x <= 500_000 for k, x in (b.prices or {}).items()):
