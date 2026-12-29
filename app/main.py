@@ -3,12 +3,12 @@
 Data lives in one folder (DATA_DIR): a SQLite database, uploaded files and the generated gallery pages.
 Settings come from environment variables; see .env.example.
 """
-import hashlib, hmac, json, os, re, secrets, shutil, sys, threading, time
+import hashlib, hmac, html, json, os, re, secrets, shutil, sys, threading, time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx, jwt
-from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
+from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageOps
@@ -36,7 +36,7 @@ SERVICES = [c[0] for c in build.CATS]
 STAGES = ["Received", "Planning", "Editing", "Review", "Delivered"]
 
 SCHEMA = """
-CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, name TEXT NOT NULL, email TEXT UNIQUE, phone TEXT UNIQUE, pw TEXT, google TEXT UNIQUE, apple TEXT UNIQUE, admin INTEGER DEFAULT 0, created INTEGER);
+CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, name TEXT NOT NULL, email TEXT UNIQUE, phone TEXT UNIQUE, pw TEXT, google TEXT UNIQUE, apple TEXT UNIQUE, admin INTEGER DEFAULT 0, created INTEGER, email_ok INTEGER DEFAULT 0, phone_ok INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE, expires INTEGER);
 CREATE TABLE IF NOT EXISTS resets(token TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE, expires INTEGER);
 CREATE TABLE IF NOT EXISTS works(id INTEGER PRIMARY KEY, title TEXT, cat TEXT, drive TEXT, file TEXT, thumb TEXT, hidden INTEGER DEFAULT 0, pos INTEGER);
@@ -44,10 +44,12 @@ CREATE TABLE IF NOT EXISTS enquiries(id INTEGER PRIMARY KEY, name TEXT, contact 
 CREATE TABLE IF NOT EXISTS projects(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE, title TEXT, service TEXT, stage TEXT, due TEXT, created INTEGER);
 CREATE TABLE IF NOT EXISTS versions(id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects ON DELETE CASCADE, label TEXT, drive TEXT, file TEXT, status TEXT DEFAULT 'waiting', created INTEGER);
 CREATE TABLE IF NOT EXISTS notes(id INTEGER PRIMARY KEY, version_id INTEGER NOT NULL REFERENCES versions ON DELETE CASCADE, user_id INTEGER, body TEXT, at REAL, created INTEGER);
-CREATE TABLE IF NOT EXISTS payments(id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects ON DELETE CASCADE, title TEXT, paise INTEGER, status TEXT DEFAULT 'due', method TEXT, ref TEXT, rzp_order TEXT UNIQUE, rzp_payment TEXT, created INTEGER, paid INTEGER);
+CREATE TABLE IF NOT EXISTS payments(id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects ON DELETE CASCADE, title TEXT, paise INTEGER, status TEXT DEFAULT 'due', method TEXT, ref TEXT, rzp_order TEXT UNIQUE, rzp_payment TEXT, created INTEGER, paid INTEGER, told INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS invites(id INTEGER PRIMARY KEY, slug TEXT UNIQUE, user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE, data TEXT, live INTEGER DEFAULT 1, created INTEGER, paid INTEGER DEFAULT 0, pay_id INTEGER);
 CREATE TABLE IF NOT EXISTS rsvps(id INTEGER PRIMARY KEY, invite_id INTEGER NOT NULL REFERENCES invites ON DELETE CASCADE, name TEXT, count INTEGER, coming INTEGER, msg TEXT, created INTEGER);
 CREATE TABLE IF NOT EXISTS pictures(name TEXT PRIMARY KEY, data BYTEA);
+CREATE TABLE IF NOT EXISTS codes(dest TEXT PRIMARY KEY, hash TEXT, expires INTEGER, tries INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS counts(k TEXT PRIMARY KEY, n INTEGER);
 CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT);
 """
 
@@ -114,14 +116,19 @@ async def life(_):
         if not DB_URL:
             c.execute("PRAGMA journal_mode=WAL")
         c.executescript(SCHEMA)
-    try:
-        with db() as c:
-            c.execute("SELECT paid FROM invites LIMIT 1")
-    except Exception:  # a database from before invitations were sold: what was already shared stays open
-        with db() as c:
-            c.execute("ALTER TABLE invites ADD COLUMN paid INTEGER DEFAULT 0")
-            c.execute("ALTER TABLE invites ADD COLUMN pay_id INTEGER")
-            c.execute("UPDATE invites SET paid=1")
+    for table, cols, then in (  # columns that databases from earlier versions don't have yet
+        ("invites", ["paid INTEGER DEFAULT 0", "pay_id INTEGER"], "UPDATE invites SET paid=1"),  # what was already shared stays open
+        ("users", ["email_ok INTEGER DEFAULT 0", "phone_ok INTEGER DEFAULT 0"], "UPDATE users SET email_ok=1 WHERE google IS NOT NULL OR apple IS NOT NULL"),
+        ("payments", ["told INTEGER DEFAULT 0"], "UPDATE payments SET told=1 WHERE status='paid'"),
+    ):
+        try:
+            with db() as c:
+                c.execute(f"SELECT {cols[-1].split()[0]} FROM {table} LIMIT 1")
+        except Exception:
+            with db() as c:
+                for col in cols:
+                    c.execute(f"ALTER TABLE {table} ADD COLUMN {col}")
+                c.execute(then)
     with db() as c:
         if not c.execute("SELECT 1 FROM settings WHERE k='seeded'").fetchone():
             for i, w in enumerate(json.loads((ROOT / "data/works.json").read_text())):
@@ -194,6 +201,65 @@ def ip(req):
     return req.client.host if req.client else "?"
 
 
+# ---------- email and SMS ----------
+MAIL_URL = r"https://script\.google\.com/macros/s/[\w-]{20,200}/exec"
+
+
+def setting(c, k, default=""):
+    r = c.execute("SELECT v FROM settings WHERE k=?", (k,)).fetchone()
+    return r[0] if r and r[0] else default
+
+
+def save_setting(c, k, v):
+    c.execute("INSERT INTO settings VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", (k, v))
+
+
+def one(k, default=""):
+    with db() as c:
+        return setting(c, k, default)
+
+
+def spend(k, most):
+    """Counts today's messages in the database, so a restart can't reset the daily limit."""
+    day = time.strftime("%Y-%m-%d", time.gmtime())
+    with db() as c:
+        c.execute("DELETE FROM counts WHERE k NOT LIKE ?", ("%" + day,))
+        n = c.execute("INSERT INTO counts VALUES(?,1) ON CONFLICT(k) DO UPDATE SET n=counts.n+1 RETURNING n", (f"{k}-{day}",)).fetchone()[0]
+    if n > most:
+        raise HTTPException(429, "Too many codes were sent today. Use your password or message us on WhatsApp.")
+
+
+def post_mail(url, key, to, subject, text, body):
+    r = httpx.post(url, json={"key": key, "to": to, "subject": subject, "text": text, "html": body}, timeout=40, follow_redirects=True)
+    return r.status_code == 200 and r.headers.get("content-type", "").startswith("application/json") and r.json().get("ok") is True
+
+
+def send_mail(to, subject, lines, link=None):
+    """Sends through the studio's own Gmail (see Settings in the admin page). Returns whether it went."""
+    with db() as c:
+        url, key = setting(c, "mail_url"), setting(c, "mail_key")
+    if not url or not to:
+        return False
+    e = html.escape
+    text = "\n\n".join(lines + ([f"{link[0]}: {link[1]}"] if link else []) + ["F9Art, Jaipur"])
+    body = '<div style="font:16px/1.6 Arial,sans-serif;color:#14183f;max-width:34rem">' + "".join(f"<p>{e(x)}</p>" for x in lines) + (f'<p><a href="{e(link[1])}" style="background:#fda400;color:#070a2a;padding:11px 20px;border-radius:99px;text-decoration:none;font-weight:bold">{e(link[0])}</a></p><p style="font-size:13px;color:#555b86">{e(link[1])}</p>' if link else "") + '<p style="color:#555b86">F9Art, Jaipur</p></div>'
+    try:
+        return post_mail(url, key, to, re.sub(r"[\r\n]+", " ", subject), text, body)
+    except (httpx.HTTPError, ValueError):
+        return False
+
+
+def send_sms(phone, text):
+    key = one("sms_key")
+    if not key or not phone.startswith("+91"):
+        return False
+    try:
+        r = httpx.post("https://www.fast2sms.com/dev/bulkV2", headers={"authorization": key}, data={"route": "q", "message": text, "numbers": phone[3:]}, timeout=20)
+        return r.status_code == 200 and r.json().get("return") is True
+    except (httpx.HTTPError, ValueError):
+        return False
+
+
 # ---------- accounts ----------
 def user(req: Request):
     t = req.cookies.get("f9")
@@ -212,7 +278,7 @@ def admin(u=Depends(user)):
 
 
 def me_of(u):
-    return {k: u[k] for k in ("id", "name", "email", "phone")} | {"admin": bool(u["admin"]), "google": bool(u["google"]), "apple": bool(u["apple"]), "password": bool(u["pw"])}
+    return {k: u[k] for k in ("id", "name", "email", "phone")} | {"admin": bool(u["admin"]), "google": bool(u["google"]), "apple": bool(u["apple"]), "password": bool(u["pw"]), "email_ok": bool(u["email_ok"]), "phone_ok": bool(u["phone_ok"])}
 
 
 def sign_in(c, res, uid):
@@ -253,7 +319,9 @@ def config():
     with db() as c:
         upi = c.execute("SELECT v FROM settings WHERE k='upi'").fetchone()
         price = prices(c)
-    return {"prices": price, "tiers": build.TIERS, "google": GOOGLE, "apple": APPLE, "razorpay": RZP_ID if RZP_SECRET else "", "upi": upi[0] if upi else "", "site": SITE_URL, "services": [[c[0], c[1]] for c in build.CATS] + [["invitations", "Wedding invitation"]], "stages": STAGES, "video_files": not DB_URL, "publish": bool(DEPLOY_HOOK)}
+        mail, sms = bool(setting(c, "mail_url")), bool(setting(c, "sms_key"))
+        google, apple = GOOGLE or setting(c, "google"), APPLE or setting(c, "apple")
+    return {"mail": mail, "sms": sms, "prices": price, "tiers": build.TIERS, "google": google, "apple": apple, "razorpay": RZP_ID if RZP_SECRET else "", "upi": upi[0] if upi else "", "site": SITE_URL, "services": [[c[0], c[1]] for c in build.CATS] + [["invitations", "Wedding invitation"]], "stages": STAGES, "video_files": not DB_URL, "publish": bool(DEPLOY_HOOK)}
 
 
 @app.get("/api/me")
@@ -267,6 +335,8 @@ def join(b: Join, req: Request, res: Response):
     email, phone = norm_email(b.email), norm_phone(b.phone)
     if not email and not phone:
         raise HTTPException(400, "Add your email or mobile number.")
+    if (email and one("mail_url")) or (phone and phone.startswith("+91") and one("sms_key")):
+        raise HTTPException(409, "Confirm your email or mobile number with a code first.")
     pw = hash_pw(b.password)
     with db() as c:
         try:
@@ -309,13 +379,14 @@ def nonce(res: Response):
 
 
 PROVIDERS = {
-    "google": (GOOGLE, ["https://accounts.google.com", "accounts.google.com"], jwt.PyJWKClient("https://www.googleapis.com/oauth2/v3/certs", timeout=10)),
-    "apple": (APPLE, ["https://appleid.apple.com"], jwt.PyJWKClient("https://appleid.apple.com/auth/keys", timeout=10)),
+    "google": (["https://accounts.google.com", "accounts.google.com"], jwt.PyJWKClient("https://www.googleapis.com/oauth2/v3/certs", timeout=10)),
+    "apple": (["https://appleid.apple.com"], jwt.PyJWKClient("https://appleid.apple.com/auth/keys", timeout=10)),
 }
 
 
 def verify(kind, token):
-    aud, iss, keys = PROVIDERS[kind]
+    iss, keys = PROVIDERS[kind]
+    aud = {"google": GOOGLE, "apple": APPLE}[kind] or one(kind)
     if not aud:
         raise HTTPException(404, "This sign-in isn't set up yet.")
     return jwt.decode(token, keys.get_signing_key_from_jwt(token).key, algorithms=["RS256"], audience=aud, issuer=iss, options={"require": ["exp", "sub", "iss", "aud"]}, leeway=30)
@@ -342,13 +413,14 @@ def login_with(kind: str, b: Token, req: Request, res: Response):
         u = c.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone() if email else None
         if u:
             c.execute(f"UPDATE users SET {kind}=? WHERE id=?", (p["sub"], u["id"]))
-            if not u["admin"] and not (u["google"] or u["apple"]):
+            if not u["admin"] and not (u["google"] or u["apple"] or u["email_ok"]):
                 # Nobody proved they owned this address when the password was set, so the proven owner takes over.
-                c.execute("UPDATE users SET pw=NULL, phone=NULL WHERE id=?", (u["id"],))
+                c.execute("UPDATE users SET pw=NULL, phone=NULL, phone_ok=0 WHERE id=?", (u["id"],))
                 c.execute("DELETE FROM sessions WHERE user_id=?", (u["id"],))
+            c.execute("UPDATE users SET email_ok=1 WHERE id=?", (u["id"],))
             return sign_in(c, res, u["id"])
         name = (p.get("name") or b.name or (email or "Client").split("@")[0])[:80]
-        return sign_in(c, res, c.execute(f"INSERT INTO users(name,email,{kind},created) VALUES(?,?,?,?)", (name, email, p["sub"], now())).lastrowid)
+        return sign_in(c, res, c.execute(f"INSERT INTO users(name,email,{kind},created,email_ok) VALUES(?,?,?,?,?)", (name, email, p["sub"], now(), int(bool(email)))).lastrowid)
 
 
 @app.put("/api/me")
@@ -365,12 +437,119 @@ def put_me(b: Profile, req: Request, u=Depends(user)):
         raise HTTPException(400, "Your email comes from Google or Apple. Set a password first to change it.")
     with db() as c:
         try:
-            c.execute("UPDATE users SET name=?,email=?,phone=? WHERE id=?", (b.name.strip(), email, phone, u["id"]))
+            c.execute("UPDATE users SET name=?,email=?,phone=?,email_ok=?,phone_ok=? WHERE id=?", (b.name.strip(), email, phone, u["email_ok"] if email == u["email"] else 0, u["phone_ok"] if phone == u["phone"] else 0, u["id"]))
         except store.DUPLICATE:
             raise HTTPException(409, "Another account uses that email or mobile number.")
         if b.password:
             c.execute("UPDATE users SET pw=? WHERE id=?", (hash_pw(b.password), u["id"]))
             c.execute("DELETE FROM sessions WHERE user_id=? AND token<>?", (u["id"], sha(req.cookies["f9"])))
+        return me_of(c.execute("SELECT * FROM users WHERE id=?", (u["id"],)).fetchone())
+
+
+# ---------- one-time codes ----------
+class Where(BaseModel):
+    to: str = Field(max_length=200)
+
+
+class Code(BaseModel):
+    to: str = Field(max_length=200)
+    code: str = Field(max_length=12)
+    name: str = Field("", max_length=80)
+    password: str = Field("", max_length=200)
+
+
+class MyCode(BaseModel):
+    kind: str = Field(pattern="^(email|phone)$")
+    code: str = Field("", max_length=12)
+
+
+def contact(s):
+    s = s.strip()
+    kind = "email" if "@" in s else "phone"
+    val = norm_email(s) if kind == "email" else norm_phone(s)
+    if not val:
+        raise HTTPException(400, "Type your email or mobile number.")
+    return kind, val
+
+
+def send_code(why, kind, val, req):
+    limit(("code-ip", ip(req)), 12, 3600)
+    limit(("code-hour", val), 6, 3600)
+    limit(("code", val), 1, 40)
+    if not one("mail_url" if kind == "email" else "sms_key") or (kind == "phone" and not val.startswith("+91")):
+        raise HTTPException(409, "We can't send a code there. Use your password, or message us on WhatsApp.")
+    spend(kind, 70 if kind == "email" else 60)  # leaves room in the daily limit for order emails, and caps the SMS bill
+    code = f"{secrets.randbelow(10**6):06d}"
+    with db() as c:
+        c.execute("DELETE FROM codes WHERE expires<?", (now(),))
+        c.execute("INSERT INTO codes VALUES(?,?,?,0) ON CONFLICT(dest) DO UPDATE SET hash=excluded.hash,expires=excluded.expires,tries=0", (f"{why}:{val}", sha(f"{val}:{code}"), now() + 600))
+    sent = send_mail(val, f"{code} is your F9Art code", [f"Your code is {code}.", "It works for 10 minutes. If you didn't ask for it, ignore this email and don't share the code with anyone."]) if kind == "email" else send_sms(val, f"{code} is your F9Art login code. It works for 10 minutes. Don't share it with anyone.")
+    if not sent:
+        raise HTTPException(502, "The code didn't send. Try again in a minute, or use your password.")
+
+
+def use_code(why, val, code):
+    """True once for the right code. Five wrong tries end it."""
+    dest = f"{why}:{val}"
+    with db() as c:
+        r = c.execute("UPDATE codes SET tries=tries+1 WHERE dest=? AND expires>? AND tries<5 RETURNING hash", (dest, now())).fetchone()
+    if not r or not hmac.compare_digest(r[0], sha(f"{val}:{re.sub(r'[^0-9]', '', code)}")):
+        return False
+    with db() as c:
+        return c.execute("DELETE FROM codes WHERE dest=? AND hash=?", (dest, r[0])).rowcount == 1
+
+
+@app.post("/api/code")
+def ask_code(b: Where, req: Request):
+    kind, val = contact(b.to)
+    send_code("login", kind, val, req)
+    return {"ok": True}
+
+
+@app.post("/api/code/verify")
+def login_code(b: Code, req: Request, res: Response):
+    """Signs in, creates the account, or (with a password) sets a new password. The code proves who owns the address."""
+    limit(("verify", ip(req)), 40, 900)
+    kind, val = contact(b.to)
+    if b.password and len(b.password) < 8:
+        raise HTTPException(400, "Use at least 8 characters for the password.")
+    if not use_code("login", val, b.code):
+        raise HTTPException(401, "That code isn't right or has expired.")
+    cleared = False
+    with db() as c:
+        u = c.execute(f"SELECT * FROM users WHERE {kind}=?", (val,)).fetchone()
+        if u and not u[f"{kind}_ok"]:
+            other = "phone" if kind == "email" else "email"
+            if u["admin"] or u["google"] or u["apple"] or u[f"{other}_ok"]:
+                raise HTTPException(409, "This isn't confirmed on your account yet. Sign in another way, then confirm it under Account.")
+            # Nobody proved they owned this address when the password was set, so the proven owner takes over.
+            cleared = bool(u["pw"]) and not b.password
+            c.execute(f"UPDATE users SET pw=NULL,{other}=NULL,{kind}_ok=1 WHERE id=?", (u["id"],))
+            c.execute("DELETE FROM sessions WHERE user_id=?", (u["id"],))
+        if u and u["admin"] and kind == "phone":
+            raise HTTPException(409, "Use your email to sign in to the studio.")
+        uid = u["id"] if u else c.execute(f"INSERT INTO users(name,{kind},{kind}_ok,created) VALUES(?,?,1,?)", (b.name.strip() or (val.split("@")[0] if kind == "email" else "Client"), val, now())).lastrowid
+        if b.password:
+            c.execute("UPDATE users SET pw=? WHERE id=?", (hash_pw(b.password), uid))
+            c.execute("DELETE FROM sessions WHERE user_id=?", (uid,))
+        return sign_in(c, res, uid) | {"cleared": cleared}
+
+
+@app.post("/api/me/code")
+def my_code(b: MyCode, req: Request, u=Depends(user)):
+    if not u[b.kind]:
+        raise HTTPException(400, "Save it to your account first.")
+    send_code("confirm", b.kind, u[b.kind], req)
+    return {"ok": True}
+
+
+@app.post("/api/me/confirm")
+def confirm_me(b: MyCode, req: Request, u=Depends(user)):
+    limit(("verify", ip(req)), 40, 900)
+    if not u[b.kind] or not use_code("confirm", u[b.kind], b.code):
+        raise HTTPException(400, "That code isn't right or has expired.")
+    with db() as c:
+        c.execute(f"UPDATE users SET {b.kind}_ok=1 WHERE id=? AND {b.kind}=?", (u["id"], u[b.kind]))
         return me_of(c.execute("SELECT * FROM users WHERE id=?", (u["id"],)).fetchone())
 
 
@@ -626,7 +805,7 @@ def add_client(b: NewClient, _=Depends(admin)):
         raise HTTPException(400, "Add an email or mobile number.")
     with db() as c:
         try:
-            uid = c.execute("INSERT INTO users(name,email,phone,created) VALUES(?,?,?,?)", (b.name, e, p, now())).lastrowid
+            uid = c.execute("INSERT INTO users(name,email,phone,created,email_ok,phone_ok) VALUES(?,?,?,?,?,?)", (b.name, e, p, now(), int(bool(e)), int(bool(p)))).lastrowid
         except store.DUPLICATE:
             raise HTTPException(409, "This client already has an account.")
         return {"id": uid, "link": reset_link(c, uid)}
@@ -681,6 +860,8 @@ def project(i: int, u=Depends(user)):
         for v in p["versions"]:
             v["notes"] = rows(c.execute("SELECT n.id,n.body,n.at,n.created,COALESCE(u.name,'') AS who FROM notes n LEFT JOIN users u ON u.id=n.user_id WHERE version_id=? ORDER BY n.id", (v["id"],)))
         p["payments"] = rows(c.execute("SELECT id,title,paise,status,method,ref,created,paid FROM payments WHERE project_id=? ORDER BY id DESC", (i,)))
+        for x in p["payments"]:
+            x["no"] = order_no(x["id"])
         return p
 
 
@@ -775,6 +956,47 @@ def version_video(i: int, u=Depends(user)):
 
 
 # ---------- payments ----------
+def order_no(i):
+    return f"F9-{i:05d}"
+
+
+def rupees(paise):
+    return f"Rs {paise / 100:,.2f}".removesuffix(".00")
+
+
+def studio_email(c):
+    r = c.execute("SELECT email FROM users WHERE admin=1 AND email IS NOT NULL ORDER BY id LIMIT 1").fetchone()
+    return r[0] if r else ""
+
+
+def order_of(c, i):
+    p = c.execute("SELECT p.*,j.user_id,j.title AS project FROM payments p JOIN projects j ON j.id=p.project_id WHERE p.id=?", (i,)).fetchone()
+    return p and (dict(p), dict(c.execute("SELECT name,email,phone FROM users WHERE id=?", (p["user_id"],)).fetchone()), [dict(r) for r in c.execute("SELECT id,slug FROM invites WHERE pay_id=?", (i,))])
+
+
+def confirm_order(i):
+    """After the money is in: tell the client, with the invitation link that just opened, and tell the studio. Once only."""
+    with db() as c:
+        if not c.execute("UPDATE payments SET told=1 WHERE id=? AND status='paid' AND COALESCE(told,0)=0", (i,)).rowcount:
+            return
+        p, u, inv = order_of(c, i)
+        studio = studio_email(c)
+    lines = [f"Hi {u['name']},", f"Thank you. We received your payment and your order {order_no(i)} is confirmed.", f"{p['title']}: {rupees(p['paise'])}, paid by {p['method'] or 'UPI'}."]
+    if inv:
+        lines += [f"Your invitation is open. This is the link for your guests: {SITE_URL}/i/{inv[0]['slug']}", "To send a separate link with each guest's name, open the invitation below and paste your guest list. You can still change the time, venue and notes there."]
+    link = ("Open my invitation" if inv else "Open my project", f"{SITE_URL}/make-invite.html?id={inv[0]['id']}" if inv else f"{SITE_URL}/client")
+    ok = send_mail(u["email"], f"Order {order_no(i)} confirmed", lines, link)
+    send_mail(studio, f"Paid: {p['title']}, {rupees(p['paise'])}", [f"{u['name']} ({u['email'] or u['phone'] or 'no contact saved'}) paid {rupees(p['paise'])} for {p['title']}. Order {order_no(i)}.", "The client has the confirmation by email." if ok else "The confirmation could not be emailed to the client. Send it on WhatsApp from the admin page."], ("Open admin", f"{SITE_URL}/admin"))
+
+
+def tell_claim(i):
+    with db() as c:
+        p, u, _ = order_of(c, i)
+        studio = studio_email(c)
+    send_mail(studio, f"Check your bank: {rupees(p['paise'])} from {u['name']}", [f"{u['name']} says they paid {rupees(p['paise'])} by UPI for {p['title']}.", f"UPI reference: {p['ref']}. Order {order_no(i)}.", "When the money is in your account, press Mark as paid. That confirms the order and opens the client's link."], ("Open admin", f"{SITE_URL}/admin"))
+    send_mail(u["email"], f"Order {order_no(i)}: we're checking your payment", [f"Hi {u['name']},", f"We have your UPI reference {p['ref']} for {p['title']}. As soon as we see the payment, we'll confirm your order by email."], ("See my order", f"{SITE_URL}/client"))
+
+
 class Bill(BaseModel):
     title: str = Field(min_length=1, max_length=120)
     rupees: float = Field(gt=0, le=2_000_000)
@@ -789,7 +1011,7 @@ def add_payment(i: int, b: Bill, u=Depends(admin)):
 
 
 @app.put("/api/admin/payments/{i}")
-def put_payment(i: int, b: Status, _=Depends(admin)):
+def put_payment(i: int, b: Status, later: BackgroundTasks, _=Depends(admin)):
     if b.status not in ("due", "paid"):
         raise HTTPException(400)
     with db() as c:
@@ -800,6 +1022,8 @@ def put_payment(i: int, b: Status, _=Depends(admin)):
             raise HTTPException(409, "Razorpay confirmed this payment, so it can't be changed here.")
         c.execute("UPDATE payments SET status=?,paid=?,method=COALESCE(method,'by hand') WHERE id=?", (b.status, now() if b.status == "paid" else None, i))
         c.execute("UPDATE invites SET paid=? WHERE pay_id=?", (int(b.status == "paid"), i))
+    if b.status == "paid":
+        later.add_task(confirm_order, i)
     return {"ok": True}
 
 
@@ -824,12 +1048,13 @@ class Ref(BaseModel):
 
 
 @app.post("/api/payments/{i}/claim")
-def claim(i: int, b: Ref, u=Depends(user)):
+def claim(i: int, b: Ref, later: BackgroundTasks, u=Depends(user)):
     """The client says they paid by UPI. It stays unconfirmed until the studio checks its bank."""
     with db() as c:
         if payment_for(c, i, u)["status"] == "paid":
             raise HTTPException(409, "This is already paid.")
         c.execute("UPDATE payments SET status='claimed',method='UPI',ref=? WHERE id=?", (b.ref, i))
+    later.add_task(tell_claim, i)
     return {"ok": True}
 
 
@@ -867,18 +1092,19 @@ class Paid(BaseModel):
 
 
 @app.post("/api/payments/{i}/verify")
-def verify_payment(i: int, b: Paid, u=Depends(user)):
+def verify_payment(i: int, b: Paid, later: BackgroundTasks, u=Depends(user)):
     want = hmac.new(RZP_SECRET.encode(), f"{b.razorpay_order_id}|{b.razorpay_payment_id}".encode(), hashlib.sha256).hexdigest()
     with db() as c:
         p = payment_for(c, i, u)
         if not RZP_SECRET or p["rzp_order"] != b.razorpay_order_id or not hmac.compare_digest(want.encode(), b.razorpay_signature.encode()):
             raise HTTPException(400, "We couldn't confirm that payment.")
         mark_paid(c, b.razorpay_order_id, b.razorpay_payment_id)
+    later.add_task(confirm_order, i)
     return {"ok": True}
 
 
 @app.post("/api/razorpay/webhook")
-async def webhook(req: Request):
+async def webhook(req: Request, later: BackgroundTasks):
     if not RZP_HOOK:
         raise HTTPException(404)
     body = b""
@@ -893,15 +1119,20 @@ async def webhook(req: Request):
     if d.get("event") in ("payment.captured", "order.paid"):
         p = d["payload"]["payment"]["entity"]
         with db() as c:
-            r = c.execute("SELECT paise FROM payments WHERE rzp_order=?", (p.get("order_id"),)).fetchone()
+            r = c.execute("SELECT paise,id FROM payments WHERE rzp_order=?", (p.get("order_id"),)).fetchone()
             if r and r[0] == p.get("amount") and p.get("currency") == "INR":
                 mark_paid(c, p["order_id"], p["id"])
+                later.add_task(confirm_order, r[1])
     return {"ok": True}
 
 
 class Settings(BaseModel):
-    upi: str = Field("", max_length=100)
+    upi: str | None = Field(None, max_length=100)
     prices: dict[str, float] | None = None
+    google: str | None = Field(None, max_length=200)
+    apple: str | None = Field(None, max_length=200)
+    mail_url: str | None = Field(None, max_length=300)
+    sms_key: str | None = Field(None, max_length=300)
 
 
 def prices(c):
@@ -910,16 +1141,52 @@ def prices(c):
     return json.loads(r[0]) if r else {}
 
 
+def mail_script(key):
+    return """// F9Art: sends the site's emails from this Gmail account. Keep this code private.
+const KEY = "%s";
+function doPost(e) {
+  let ok = false;
+  try {
+    const d = JSON.parse(e.postData.contents);
+    if (d.key === KEY) { MailApp.sendEmail({ to: d.to, subject: d.subject, body: d.text, htmlBody: d.html, name: "F9Art" }); ok = true; }
+  } catch (err) { console.error(err); }
+  return ContentService.createTextOutput(JSON.stringify({ ok: ok })).setMimeType(ContentService.MimeType.JSON);
+}
+// Run this once in the editor, so Google asks you for permission to send email.
+function allow() { MailApp.sendEmail(Session.getEffectiveUser().getEmail(), "F9Art email is ready", "Now deploy it as a web app."); }
+""" % key
+
+
+@app.get("/api/admin/settings")
+def get_settings(_=Depends(admin)):
+    with db() as c:
+        if not setting(c, "mail_key"):
+            save_setting(c, "mail_key", secrets.token_urlsafe(24))
+        return {"google": setting(c, "google"), "apple": setting(c, "apple"), "mail_url": setting(c, "mail_url"), "sms": bool(setting(c, "sms_key")), "script": mail_script(setting(c, "mail_key"))}
+
+
 @app.put("/api/admin/settings")
 def put_settings(b: Settings, _=Depends(admin)):
-    if b.upi and not re.fullmatch(r"[\w.\-]{2,60}@[A-Za-z][\w.]{1,30}", b.upi):
-        raise HTTPException(400, "A UPI ID looks like name@bank.")
-    if any(k not in build.TIERS or not 0 <= v <= 500_000 for k, v in (b.prices or {}).items()):
+    v = {k: x.strip() for k, x in b.model_dump(exclude={"prices"}).items() if x is not None}
+    for k, pattern, say in (("upi", r"[\w.\-]{2,60}@[A-Za-z][\w.]{1,30}", "A UPI ID looks like name@bank."), ("google", r"[\w-]+\.apps\.googleusercontent\.com", "A Google client ID ends in .apps.googleusercontent.com."), ("apple", r"[\w.-]{3,150}", "That doesn't look like an Apple Services ID."), ("mail_url", MAIL_URL, "Paste the web app link. It starts with https://script.google.com/macros/s/ and ends in /exec."), ("sms_key", r"[\w-]{20,300}", "That doesn't look like an SMS key.")):
+        if v.get(k) and not re.fullmatch(pattern, v[k]):
+            raise HTTPException(400, say)
+    if any(k not in build.TIERS or not 0 <= x <= 500_000 for k, x in (b.prices or {}).items()):
         raise HTTPException(400, "Check the prices.")
+    if b.prices is not None:
+        v["prices"] = json.dumps({k: x for k, x in b.prices.items() if x})
     with db() as c:
-        for k, v in [("upi", b.upi)] + ([] if b.prices is None else [("prices", json.dumps({k: v for k, v in b.prices.items() if v}))]):
-            c.execute("INSERT INTO settings VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", (k, v))
+        for k, x in v.items():
+            save_setting(c, k, x)
     return {"ok": True}
+
+
+@app.post("/api/admin/test-mail")
+def test_mail(u=Depends(admin)):
+    limit(("test-mail", u["id"]), 10, 3600)
+    if not send_mail(u["email"], "F9Art email works", ["This is a test. Your site can now send login codes and order confirmations."]):
+        raise HTTPException(502, "It didn't send. Check that the web app is deployed with access set to Anyone, then paste its newest link.")
+    return {"ok": True, "to": u["email"]}
 
 
 # ---------- invitations ----------
@@ -958,13 +1225,13 @@ def invite_out(c, r):
     r["paid"] = bool(r["paid"])
     r["price"] = paise_for(c, r["data"])
     pay = c.execute("SELECT id,title,paise,status,method,ref,paid FROM payments WHERE id=?", (r.pop("pay_id"),)).fetchone()
-    r["pay"] = dict(pay) if pay else None
+    r["pay"] = dict(pay) | {"no": order_no(pay["id"])} if pay else None
     return r
 
 
 @app.get("/api/invites")
 def invites(u=Depends(user)):
-    q = "SELECT i.id,i.slug,i.data,i.live,i.paid,i.pay_id,i.user_id,u.name AS client,(SELECT COALESCE(SUM(count),0) FROM rsvps r WHERE r.invite_id=i.id AND coming=1) AS coming,(SELECT COUNT(*) FROM rsvps r WHERE r.invite_id=i.id) AS replies FROM invites i JOIN users u ON u.id=i.user_id"
+    q = "SELECT i.id,i.slug,i.data,i.live,i.paid,i.pay_id,i.user_id,u.name AS client,u.phone AS client_phone,(SELECT COALESCE(SUM(count),0) FROM rsvps r WHERE r.invite_id=i.id AND coming=1) AS coming,(SELECT COUNT(*) FROM rsvps r WHERE r.invite_id=i.id) AS replies FROM invites i JOIN users u ON u.id=i.user_id"
     with db() as c:
         out = rows(c.execute(q + " ORDER BY i.id DESC")) if u["admin"] else rows(c.execute(q + " WHERE i.user_id=? ORDER BY i.id DESC", (u["id"],)))
         return [invite_out(c, r) for r in out]
@@ -1088,7 +1355,6 @@ def rsvp(slug: str, b: Rsvp, req: Request):
 
 @app.get("/i/{slug}")
 def invite_page(slug: str):
-    import html
     page = (ROOT / "invite.html").read_text()
     try:
         with db() as c:

@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { CodeBox } from "./SignIn.jsx";
 import { api, clock, day, Do, F, Form, money, upload, useLoad, wa, Wait } from "./lib.jsx";
 export const Steps = ({ stages, at }) => <ol className="steps">{stages.map((s, i) => <li key={s} className={i <= stages.indexOf(at) ? "on" : ""} aria-current={s === at ? "step" : undefined}>{s}</li>)}</ol>;
 const WORD = { waiting: "Waiting for your review", approved: "Approved", changes: "Changes requested" }, PAY = { due: "To pay", claimed: "Being checked", paid: "Paid" };
@@ -14,7 +15,9 @@ function Version({ v, latest, admin, reload }) {
     {latest && !admin && v.status === "waiting" && <p className="row"><Do className="btn" ask="Yes, approve it" run={() => decide("approved")}>Approve this edit</Do><Do className="btn ghost" run={() => decide("changes")}>Ask for changes</Do></p>}
   </article>;
 }
-function Pay({ p, cfg, admin, reload }) {
+// What the studio sends by WhatsApp after a payment, with the invitation link when there is one.
+const thanks = (cfg, p, name, slug) => `Hi ${name}, thank you! We received ${money(p.paise)} for ${p.title}. Your order ${p.no} is confirmed.${slug ? ` Your invitation link for guests: ${cfg.site}/i/${slug}` : ""} Open your account: ${cfg.site}/client`;
+function Pay({ p, cfg, admin, reload, who }) {
   const [msg, say] = useState(""), upi = `upi://pay?pa=${encodeURIComponent(cfg.upi)}&pn=F9Art&am=${(p.paise / 100).toFixed(2)}&cu=INR&tn=${encodeURIComponent(p.title)}`;
   const card = async () => {
     const o = await api(`payments/${p.id}/order`, "POST");
@@ -22,10 +25,11 @@ function Pay({ p, cfg, admin, reload }) {
     new window.Razorpay({ key: o.key, order_id: o.order, amount: o.amount, currency: "INR", name: "F9Art", description: o.title, prefill: { name: o.name, email: o.email, contact: o.phone }, theme: { color: "#070a2a" },
       handler: async (r) => { try { await api(`payments/${p.id}/verify`, "POST", { razorpay_order_id: r.razorpay_order_id, razorpay_payment_id: r.razorpay_payment_id, razorpay_signature: r.razorpay_signature }); await reload(); } catch (e) { say(e.message); } } }).open();
   };
-  return <li className="box"><header><h3>{p.title}</h3><b className={"tag " + p.status}>{PAY[p.status]}</b></header><p className="sum">{money(p.paise)}</p>
+  return <li className="box"><header><h3>{p.title}</h3><b className={"tag " + p.status}>{PAY[p.status]}</b></header><p className="sum">{money(p.paise)}</p><p>Order {p.no}</p>
+    {!admin && p.status === "claimed" && <p className="alert">Thank you. We're checking your payment and will confirm your order soon.</p>}{!admin && p.status === "paid" && <p>Your payment is confirmed. Thank you.</p>}{admin && p.status === "paid" && who?.phone && <p><a target="_blank" rel="noopener" href={wa(who.phone, thanks(cfg, p, who.name))}>Send confirmation on WhatsApp</a></p>}
     {p.paid ? <p>Received {day(p.paid)}{p.method && `, ${p.method}`}</p> : p.ref && <p>UPI reference: {p.ref}</p>}
     {admin ? <p className="row">{p.status !== "paid" && <Do ask="Yes, I have the money" run={async () => { await api(`admin/payments/${p.id}`, "PUT", { status: "paid" }); await reload(); }}>Mark as paid</Do>}{p.status !== "due" && p.method !== "Razorpay" && <Do ask="Yes, mark unpaid" run={async () => { await api(`admin/payments/${p.id}`, "PUT", { status: "due" }); await reload(); }}>Mark as unpaid</Do>}{p.status === "due" && <Do ask="Yes, delete" run={async () => { await api(`admin/payments/${p.id}`, "DELETE"); await reload(); }}>Delete</Do>}</p>
-      : p.status !== "paid" && <>{cfg.razorpay && <Do className="btn" run={card}>Pay by card, UPI or netbanking</Do>}
+      : p.status === "due" && <>{cfg.razorpay && <Do className="btn" run={card}>Pay by card, UPI or netbanking</Do>}
         {cfg.upi && <><p>Pay to UPI ID <b>{cfg.upi}</b> <a href={upi}>Open UPI app</a></p><Form button="I've paid" className="inline" onSend={async (d) => { await api(`payments/${p.id}/claim`, "POST", d); await reload(); }}><F label="UPI reference number" name="ref" required minLength="6" maxLength="40" pattern="[A-Za-z0-9_\-]+" /></Form></>}
         {!cfg.razorpay && !cfg.upi && <p>We'll message you the payment details.</p>}</>}
     <p role="status">{msg}</p></li>;
@@ -41,7 +45,7 @@ export function Project({ id, cfg, admin, back }) {
       <Form className="box" button="Send for review" reset onSend={async (d, f) => { const file = f.video?.files[0]; let name = ""; if (file) name = (await upload("upload/video", file, { private: "true" }, setPart)).file; setPart(null); await api(`admin/projects/${id}/versions`, "POST", { label: d.label, drive: d.drive, file: name }); await load(); return "The client can see it now."; }}><h2>New edit</h2><F label="Name" name="label" required placeholder="Edit 2" /><F label="Google Drive link" name="drive" required={!cfg.video_files} />{cfg.video_files && <F label="Or upload the video" name="video" type="file" accept="video/mp4,video/quicktime,video/webm" />}{part !== null && <progress max="100" value={part} />}</Form>
       <Form className="box" button="Ask for payment" reset onSend={async (d) => { await api(`admin/projects/${id}/payments`, "POST", { title: d.title, rupees: +d.rupees }); await load(); }}><h2>Payment request</h2><F label="What it's for" name="title" required placeholder="Advance" /><F label="Amount in rupees" name="rupees" type="number" min="1" step="0.01" required /></Form></div>}
     <h2>Edits</h2>{p.versions.length ? p.versions.map((v, i) => <Version key={v.id} v={v} latest={!i} admin={admin} reload={load} />) : <p>{admin ? "Send the first edit when it's ready." : "Your first edit will appear here when it's ready to review."}</p>}
-    <h2>Payments</h2>{p.payments.length ? <ul className="cols">{p.payments.map((x) => <Pay key={x.id} p={x} cfg={cfg} admin={admin} reload={load} />)}</ul> : <p>Nothing to pay right now.</p>}
+    <h2>Payments</h2>{p.payments.length ? <ul className="cols">{p.payments.map((x) => <Pay key={x.id} p={x} cfg={cfg} admin={admin} reload={load} who={{ name: p.client, phone: p.phone }} />)}</ul> : <p>Nothing to pay right now.</p>}
     {admin && <p><Do ask="Yes, delete this project" run={async () => { await api(`admin/projects/${id}`, "DELETE"); back(); }}>Delete project</Do></p>}</>;
 }
 export function Invites({ admin, clients, cfg }) {
@@ -55,9 +59,20 @@ export function Invites({ admin, clients, cfg }) {
       <p className="row"><a className="btn" href={`/make-invite.html?id=${i.id}`}>{i.paid ? "Edit and share" : "Edit"}</a><a className="btn ghost" target="_blank" href={`/i/${i.slug}`}>View</a>{i.paid && <button className="mini" onClick={async () => setOpen(open?.id === i.id ? null : await api(`invites/${i.id}`))}>Guest replies</button>}
         {admin && <Do ask={i.paid ? "Yes, lock it" : "Yes, unlock it"} run={() => put(i, { paid: !i.paid })}>{i.paid ? "Lock again" : "Unlock without payment"}</Do>}{admin && i.paid && <Do run={() => put(i, { live: !i.live })}>{i.live ? "Switch off link" : "Switch on link"}</Do>}
         {(admin || (!i.paid && !i.pay)) && <Do ask={i.paid ? "Yes, delete it and its replies" : "Yes, delete this draft"} run={async () => { await api(`invites/${i.id}`, "DELETE"); await load(); }}>Delete</Do>}</p>
+      {i.paid && !admin && <div className="done"><h4>{i.pay ? `Order ${i.pay.no} confirmed` : "Your invitation is open"}</h4><p>This is the link for your guests.</p><Copy text={`${cfg.site}/i/${i.slug}`} /><p className="row"><a className="btn" target="_blank" rel="noopener" href={`https://wa.me/?text=${encodeURIComponent(`You are invited! Open our invitation: ${cfg.site}/i/${i.slug}`)}`}>Share on WhatsApp</a><a className="btn ghost" href={`/make-invite.html?id=${i.id}`}>Links with guest names</a></p></div>}
+      {i.paid && admin && i.pay && i.client_phone && <p><a target="_blank" rel="noopener" href={wa(i.client_phone, thanks(cfg, i.pay, i.client, i.slug))}>Send confirmation on WhatsApp</a></p>}
       {!i.paid && (i.pay ? <ul><Pay p={i.pay} cfg={cfg} admin={admin} reload={load} /></ul> : !admin && (i.price ? <Do className="btn" run={async () => { await api(`invites/${i.id}/order`, "POST"); await load(); }}>Pay {money(i.price)} and unlock</Do> : <a className="btn ghost" target="_blank" rel="noopener" href={wa("919610600538", `Hi Mohit, my invitation number ${i.id} is ready. Please tell me the price.`)}>Ask for the price on WhatsApp</a>))}
       {open?.id === i.id && (open.rsvps.length ? <ul className="notes">{open.rsvps.map((r, k) => <li key={k}><span><b>{r.name}</b> {r.coming ? `coming, ${r.count}` : "can't come"} {r.msg}</span></li>)}</ul> : <p>No replies yet.</p>)}</li>)}</ul></>;
 }
-export function Account({ me, setMe }) {
-  return <><h1>Your account</h1><Form className="box narrow" button="Save" onSend={async (d) => { setMe(await api("me", "PUT", d)); return "Saved."; }}><F label="Name" name="name" defaultValue={me.name} required /><F label="Email" name="email" type="email" defaultValue={me.email || ""} /><F label="Mobile number" name="phone" type="tel" defaultValue={me.phone || ""} /><F label="New password (leave empty to keep it)" name="password" type="password" autoComplete="new-password" minLength="8" />{me.password && <F label="Current password, to change your login" name="current" type="password" autoComplete="current-password" />}</Form></>;
+const Copy = ({ text }) => { const [ok, set] = useState(false); return <p className="row"><input readOnly value={text} aria-label="Link" onFocus={(e) => e.target.select()} /><button type="button" className="mini" onClick={async () => { await navigator.clipboard.writeText(text); set(true); }}>{ok ? "Copied" : "Copy link"}</button></p>; };
+function Confirm({ kind, me, setMe }) { // proves the address is theirs, so codes can be used with it
+  const [sent, set] = useState(false), ask = () => api("me/code", "POST", { kind });
+  if (!me[kind]) return null;
+  if (me[`${kind}_ok`]) return <p>{me[kind]} is confirmed.</p>;
+  return sent ? <CodeBox to={me[kind]} button="Confirm" again={ask} onSend={async (d) => setMe(await api("me/confirm", "POST", { kind, code: d.code }))} /> : <p>{me[kind]} isn't confirmed yet. <Do run={async () => { await ask(); set(true); }}>Send a code to confirm it</Do></p>;
+}
+export function Account({ me, setMe, cfg }) {
+  return <><h1>Your account</h1>{me.cleared && <p className="alert">You've now confirmed this account is yours, so we removed the old password. Choose a new one here if you want one.</p>}
+    <Form className="box narrow" button="Save" onSend={async (d) => { setMe(await api("me", "PUT", d)); return "Saved."; }}><F label="Name" name="name" defaultValue={me.name} required /><F label="Email" name="email" type="email" defaultValue={me.email || ""} /><F label="Mobile number" name="phone" type="tel" defaultValue={me.phone || ""} /><F label="New password (leave empty to keep it)" name="password" type="password" autoComplete="new-password" minLength="8" />{me.password && <F label="Current password, to change your login" name="current" type="password" autoComplete="current-password" />}</Form>
+    {(cfg.mail || cfg.sms) && <div className="box narrow"><h2>Sign in with a code</h2><p>Confirm your email or number once. Then you can sign in with a code, or reset a forgotten password.</p>{cfg.mail && <Confirm kind="email" me={me} setMe={setMe} />}{cfg.sms && !me.admin && <Confirm kind="phone" me={me} setMe={setMe} />}</div>}</>;
 }

@@ -192,6 +192,83 @@ def test_private_paths(base):
         assert base.get(p).status_code == 200, p
 
 
+@pytest.fixture
+def post(base, admin, monkeypatch):
+    """Catches emails and texts instead of sending them."""
+    out = []
+    monkeypatch.setattr(m, "post_mail", lambda url, key, to, subject, text, body: out.append((to, subject, text)) or True)
+    monkeypatch.setattr(m, "send_sms", lambda phone, text: out.append((phone, text, text)) or True)
+    assert admin.put("/api/admin/settings", json={"mail_url": "https://evil.example/exec"}).status_code == 400
+    assert admin.put("/api/admin/settings", json={"mail_url": "https://script.google.com/macros/s/" + "A" * 40 + "/exec", "sms_key": "k" * 40}).status_code == 200
+    yield out
+    admin.put("/api/admin/settings", json={"mail_url": "", "sms_key": "", "prices": {}})
+
+
+def code_in(out):
+    return out[-1][1][:6]
+
+
+def test_codes(base, admin, post):
+    assert "k" * 40 not in admin.get("/api/admin/settings").text and base.get("/api/config").json()["mail"] is True
+    assert base.post("/api/join", json={"name": "P", "email": "p@example.com", "password": "password1"}, headers=H).status_code == 409  # prove it first
+    assert person().post("/api/code", json={"to": "P@example.com"}).json() == {"ok": True}
+    code, bad = code_in(post), "000000" if code_in(post) != "000000" else "111111"
+    assert post[-1][0] == "p@example.com" and code.isdigit()
+    a = person()
+    assert a.post("/api/code/verify", json={"to": "p@example.com", "code": bad}).status_code == 401
+    r = a.post("/api/code/verify", json={"to": "p@example.com", "code": code, "name": "Pari", "password": "password1"}).json()
+    assert r["name"] == "Pari" and r["email_ok"] and not r["admin"]
+    assert person().post("/api/code/verify", json={"to": "p@example.com", "code": code}).status_code == 401  # works once
+    assert person().post("/api/login", json={"login": "p@example.com", "password": "password1"}).status_code == 200
+    # forgot password: the code sets a new one and signs out every other device
+    m._hits.clear(); person().post("/api/code", json={"to": "p@example.com"})
+    assert person().post("/api/code/verify", json={"to": "p@example.com", "code": code_in(post), "password": "password2"}).status_code == 200
+    assert a.get("/api/me").status_code == 401
+    assert person().post("/api/login", json={"login": "p@example.com", "password": "password1"}).status_code == 401
+    # five wrong tries end a code
+    m._hits.clear(); person().post("/api/code", json={"to": "p@example.com"}); code = code_in(post); bad = "000000" if code != "000000" else "111111"
+    for _ in range(5):
+        person().post("/api/code/verify", json={"to": "p@example.com", "code": bad})
+    assert person().post("/api/code/verify", json={"to": "p@example.com", "code": code}).status_code == 401
+    assert person().post("/api/code", json={"to": "p@example.com"}).status_code == 429  # not twice in a row
+    # by phone
+    person().post("/api/code", json={"to": "98111 22334"}); assert post[-1][0] == "+919811122334"
+    assert person().post("/api/code/verify", json={"to": "9811122334", "code": code_in(post)}).json()["phone_ok"]
+    assert person().post("/api/code", json={"to": "+447700900123"}).status_code == 409
+
+
+def test_codes_and_unproven_accounts(base, admin, post):
+    # someone signed up earlier with an address they never proved
+    admin.put("/api/admin/settings", json={"mail_url": ""}); squat = person(name="S", email="real@example.com", phone="+447700900999")
+    admin.put("/api/admin/settings", json={"mail_url": "https://script.google.com/macros/s/" + "A" * 40 + "/exec"})
+    person().post("/api/code", json={"to": "real@example.com"})
+    r = person().post("/api/code/verify", json={"to": "real@example.com", "code": code_in(post)}).json()
+    assert r["cleared"] and not r["phone"] and squat.get("/api/me").status_code == 401
+    # the studio's own address has to be confirmed before a code can open it
+    person().post("/api/code", json={"to": "studio@example.com"}); code = code_in(post)
+    assert person().post("/api/code/verify", json={"to": "studio@example.com", "code": code}).status_code == 409
+    m._hits.clear(); assert admin.post("/api/me/code", json={"kind": "email"}).status_code == 200
+    assert person().post("/api/code/verify", json={"to": "studio@example.com", "code": code_in(post)}).status_code == 401  # a confirming code can't sign in
+    assert admin.post("/api/me/confirm", json={"kind": "email", "code": code_in(post)}).json()["email_ok"]
+    m._hits.clear(); person().post("/api/code", json={"to": "studio@example.com"})
+    assert person().post("/api/code/verify", json={"to": "studio@example.com", "code": code_in(post)}).json()["admin"]
+
+
+def test_order_emails(base, admin, post):
+    u = admin.post("/api/admin/clients", json={"name": "Kavya", "email": "kavya@example.com"}).json()
+    a = person(); a.post("/api/code", json={"to": "kavya@example.com"}); a.post("/api/code/verify", json={"to": "kavya@example.com", "code": code_in(post)})
+    admin.put("/api/admin/settings", json={"prices": {"classic": 500}})
+    r = a.post("/api/invites", json={"data": {"a": {"name": "Kavya"}, "b": {"name": "Dev"}, "theme": "mahal"}}).json()
+    pay = a.post(f"/api/invites/{r['id']}/order").json(); post.clear()
+    a.post(f"/api/payments/{pay['id']}/claim", json={"ref": "UPI777888"})
+    assert [x[0] for x in post] == ["studio@example.com", "kavya@example.com"] and r["slug"] not in post[1][2]
+    post.clear(); admin.put(f"/api/admin/payments/{pay['id']}", json={"status": "paid"})
+    assert post[0][0] == "kavya@example.com" and f"/i/{r['slug']}" in post[0][2] and pay["no"] in post[0][1] and post[1][0] == "studio@example.com"
+    assert base.get(f"/api/invites/public/{r['slug']}").status_code == 200
+    post.clear(); admin.put(f"/api/admin/payments/{pay['id']}", json={"status": "due"}); admin.put(f"/api/admin/payments/{pay['id']}", json={"status": "paid"})
+    assert not post  # told once
+
+
 def test_updates_show_at_once(base):
     for p in ("/", "/blog/index.html", "/css/site.css", "/js/site.js"):
         assert base.get(p).headers["cache-control"] == "no-cache", p
